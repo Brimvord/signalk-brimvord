@@ -33,7 +33,7 @@ Sends a batch of measurements and positions.
 - A measurement is identified by boat, `path`, `source` and `ts`. Items that are sent again are stored only once and counted as `duplicates`. Retries are therefore always safe.
 - `ts` is when the value was measured on board, not when it was sent.
 - `value` is a number, boolean, string or object, as Signal K delivers it. Numbers are in SI units (for example K, V, A, W, ratio 0–1, rad, m/s), exactly as in Signal K.
-- `navigation.position` is never sent as a measurement. Positions go in `positions`, with latitude and longitude in degrees, `sog` in m/s, and `cog` and `heading` (both true) in radians.
+- `navigation.position` is never sent as a measurement. Positions go in `positions`. `lat` and `lon` are decimal degrees (WGS84), exactly as Signal K delivers `navigation.position` (latitude −90 to 90, positive north; longitude −180 to 180, positive east). `sog` is in m/s. Only `cog` and `heading` (both true) are in radians, 0 ≤ x < 2π.
 - `dropped` reports items that were discarded from the onboard buffer, for example when it reached its limit. Report each loss once.
 - A 200 response can contain `rejected` items, identified by their index in `measurements` or `positions`. They are invalid and must not be retried. The rest of the batch is stored.
 

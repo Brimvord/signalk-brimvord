@@ -68,13 +68,13 @@
           "$ref": "common.schema.json#/$defs/timestamp"
         },
         "lat": {
-          "description": "Latitude in degrees.",
+          "description": "Latitude in decimal degrees (WGS84), as in Signal K navigation.position. Positive north.",
           "type": "number",
           "minimum": -90,
           "maximum": 90
         },
         "lon": {
-          "description": "Longitude in degrees.",
+          "description": "Longitude in decimal degrees (WGS84), as in Signal K navigation.position. Positive east.",
           "type": "number",
           "minimum": -180,
           "maximum": 180
