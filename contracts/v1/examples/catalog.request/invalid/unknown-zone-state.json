@@ -1,0 +1,10 @@
+{
+  "v": 1,
+  "signals": [
+    {
+      "path": "electrical.batteries.279.stateOfCharge",
+      "source": "venus.com.victronenergy.battery.279",
+      "zones": [{ "upper": 0.2, "state": "critical" }]
+    }
+  ]
+}

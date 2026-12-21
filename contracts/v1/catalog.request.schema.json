@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://brimvord.com/contracts/v1/catalog.request.schema.json",
+  "title": "POST /v1/catalog request",
+  "description": "Signals available on board, with Signal K metadata. Each signal is identified by path and source and upserted. Signals missing from a request are not removed. At most 5000 signals and 1 MB uncompressed per request.",
+  "type": "object",
+  "required": ["v", "signals"],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "const": 1 },
+    "signals": {
+      "type": "array",
+      "maxItems": 5000,
+      "items": { "$ref": "#/$defs/signal" }
+    }
+  },
+  "$defs": {
+    "signal": {
+      "type": "object",
+      "required": ["path", "source"],
+      "additionalProperties": false,
+      "properties": {
+        "path": { "$ref": "common.schema.json#/$defs/path" },
+        "source": { "$ref": "common.schema.json#/$defs/source" },
+        "units": {
+          "description": "SI unit from Signal K metadata, for example K, V, A, W, ratio, rad, m/s.",
+          "type": "string",
+          "maxLength": 32
+        },
+        "description": { "type": "string", "maxLength": 1024 },
+        "displayName": { "type": "string", "maxLength": 256 },
+        "zones": {
+          "type": "array",
+          "maxItems": 32,
+          "items": { "$ref": "#/$defs/zone" }
+        },
+        "value": {
+          "description": "Latest value. Overwritten on every catalog update, never stored as history.",
+          "$ref": "common.schema.json#/$defs/value"
+        },
+        "ts": {
+          "description": "When the signal was last seen on board.",
+          "$ref": "common.schema.json#/$defs/timestamp"
+        }
+      }
+    },
+    "zone": {
+      "description": "A Signal K metadata zone.",
+      "type": "object",
+      "required": ["state"],
+      "additionalProperties": false,
+      "properties": {
+        "lower": { "type": "number" },
+        "upper": { "type": "number" },
+        "state": { "enum": ["nominal", "normal", "alert", "warn", "alarm", "emergency"] },
+        "message": { "type": "string", "maxLength": 1024 }
+      }
+    }
+  }
+}

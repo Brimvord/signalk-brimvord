@@ -1,0 +1,9 @@
+{
+  "code": "k7m2-x9qp",
+  "agent": {
+    "name": "signalk-brimvord",
+    "version": "0.1.0",
+    "signalk_version": "2.13.0",
+    "platform": "linux-arm"
+  }
+}

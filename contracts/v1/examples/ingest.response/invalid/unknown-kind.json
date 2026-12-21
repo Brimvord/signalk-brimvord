@@ -1,0 +1,5 @@
+{
+  "accepted": 4,
+  "duplicates": 0,
+  "rejected": [{ "index": 3, "kind": "signal", "reason": "unknown" }]
+}

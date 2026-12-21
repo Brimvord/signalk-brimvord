@@ -1,0 +1,7 @@
+{
+  "v": 1,
+  "batch_id": "9a8b7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+  "sent_at": "2026-12-21T10:00:05Z",
+  "measurements": [],
+  "positions": [{ "ts": "2026-12-21T10:00:00Z", "lat": -33.8568, "lon": 151.2153 }]
+}

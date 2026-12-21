@@ -1,0 +1,42 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://brimvord.com/contracts/v1/common.schema.json",
+  "title": "Common definitions",
+  "description": "Definitions shared by the Brimvord agent API v1 schemas.",
+  "$defs": {
+    "timestamp": {
+      "description": "RFC 3339 date-time with an explicit time zone (Z or a numeric offset).",
+      "type": "string",
+      "format": "date-time",
+      "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}[Tt][0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]+)?([Zz]|[+-][0-9]{2}:[0-9]{2})$"
+    },
+    "uuid": {
+      "type": "string",
+      "format": "uuid"
+    },
+    "path": {
+      "description": "Signal K path relative to vessels.self, for example electrical.batteries.279.stateOfCharge. Paths of other vessels are never sent.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$",
+      "not": { "pattern": "^vessels\\." }
+    },
+    "source": {
+      "description": "The Signal K $source of the value, for example venus.com.victronenergy.battery.279 or can0.35.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256
+    },
+    "value": {
+      "description": "A Signal K value in SI units, as Signal K delivers it.",
+      "type": ["number", "boolean", "string", "object"]
+    },
+    "radians": {
+      "description": "Angle in radians, 0 <= x < 2π.",
+      "type": "number",
+      "minimum": 0,
+      "exclusiveMaximum": 6.283185307179586
+    }
+  }
+}

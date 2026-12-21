@@ -1,0 +1,7 @@
+{
+  "v": 1,
+  "config_version": 42,
+  "interval_s": 10,
+  "signals": [],
+  "preview": { "active": true }
+}

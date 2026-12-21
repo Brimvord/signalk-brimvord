@@ -1,0 +1,5 @@
+{
+  "accepted": 4,
+  "duplicates": 2,
+  "rejected": [{ "index": 3, "kind": "measurement", "reason": "value is not a finite number" }]
+}

@@ -1,0 +1,6 @@
+{
+  "v": 1,
+  "signals": [
+    { "path": "vessels.urn:mrn:imo:mmsi:257000000.navigation.position", "source": "ais.0" }
+  ]
+}

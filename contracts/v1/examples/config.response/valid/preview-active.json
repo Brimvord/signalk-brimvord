@@ -1,0 +1,22 @@
+{
+  "v": 1,
+  "config_version": 42,
+  "interval_s": 10,
+  "signals": [
+    {
+      "path": "electrical.batteries.279.stateOfCharge",
+      "source": "venus.com.victronenergy.battery.279",
+      "level": "history"
+    },
+    {
+      "path": "tanks.fuel.0.currentLevel",
+      "source": "venus.com.victronenergy.tank.20",
+      "level": "history",
+      "interval_s": 300,
+      "deadband": 0.01
+    },
+    { "path": "navigation.speedOverGround", "source": "can0.3", "level": "live" },
+    { "path": "propulsion.port.revolutions", "source": "can0.0", "level": "off" }
+  ],
+  "preview": { "active": true, "until": "2026-12-21T10:10:00Z" }
+}

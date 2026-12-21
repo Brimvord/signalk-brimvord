@@ -1,0 +1,22 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://brimvord.com/contracts/v1/error.schema.json",
+  "title": "Error response",
+  "description": "Body of every 4xx and 5xx response.",
+  "type": "object",
+  "required": ["error"],
+  "properties": {
+    "error": {
+      "type": "object",
+      "required": ["code", "message"],
+      "properties": {
+        "code": {
+          "description": "Stable, machine-readable code in snake_case. Agents act on the HTTP status and may log the code.",
+          "type": "string",
+          "pattern": "^[a-z][a-z0-9_]*$"
+        },
+        "message": { "description": "Human-readable message, for logs.", "type": "string" }
+      }
+    }
+  }
+}

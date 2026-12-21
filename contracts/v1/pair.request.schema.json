@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://brimvord.com/contracts/v1/pair.request.schema.json",
+  "title": "POST /v1/pair request",
+  "description": "Exchanges a one-time pairing code for a long-lived device token.",
+  "type": "object",
+  "required": ["code", "agent"],
+  "additionalProperties": false,
+  "properties": {
+    "code": {
+      "description": "One-time pairing code shown in the Brimvord portal, valid for 10 minutes. The agent trims whitespace and converts to upper case before sending.",
+      "type": "string",
+      "pattern": "^[A-Z0-9]{4}-[A-Z0-9]{4}$"
+    },
+    "agent": {
+      "type": "object",
+      "required": ["name", "version", "signalk_version", "platform"],
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "description": "Name of the agent software, for example signalk-brimvord.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "version": {
+          "description": "Version of the agent software.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "signalk_version": {
+          "description": "Version of the Signal K server the agent runs in.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "platform": {
+          "description": "Platform description, for example linux-arm64 or venus-os-3.50.",
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128
+        }
+      }
+    }
+  }
+}

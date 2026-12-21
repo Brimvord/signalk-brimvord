@@ -1,0 +1,54 @@
+{
+  "v": 1,
+  "batch_id": "3f2b8c1e-7d4a-4b9e-8f6c-2a1d0e9b8c7a",
+  "sent_at": "2026-12-21T10:00:05Z",
+  "measurements": [
+    {
+      "path": "electrical.batteries.279.stateOfCharge",
+      "source": "venus.com.victronenergy.battery.279",
+      "ts": "2026-12-21T10:00:00Z",
+      "value": 0.87
+    },
+    {
+      "path": "electrical.batteries.279.voltage",
+      "source": "venus.com.victronenergy.battery.279",
+      "ts": "2026-12-21T10:00:00.250Z",
+      "value": 26.42
+    },
+    {
+      "path": "environment.inside.temperature",
+      "source": "venus.com.victronenergy.temperature.24",
+      "ts": "2026-12-21T11:00:00+01:00",
+      "value": 291.15
+    },
+    {
+      "path": "electrical.ac.shore.connected",
+      "source": "venus.com.victronenergy.vebus.276",
+      "ts": "2026-12-21T10:00:01Z",
+      "value": true
+    },
+    {
+      "path": "electrical.inverters.276.inverterMode",
+      "source": "venus.com.victronenergy.vebus.276",
+      "ts": "2026-12-21T10:00:01Z",
+      "value": "charging"
+    },
+    {
+      "path": "navigation.attitude",
+      "source": "can0.35",
+      "ts": "2026-12-21T10:00:02Z",
+      "value": { "roll": 0.02, "pitch": -0.01, "yaw": 1.57 }
+    }
+  ],
+  "positions": [
+    {
+      "ts": "2026-12-21T10:00:00Z",
+      "lat": 59.9075,
+      "lon": 10.7258,
+      "sog": 3.1,
+      "cog": 4.71,
+      "heading": 4.68
+    }
+  ],
+  "dropped": { "count": 120, "since": "2026-12-14T08:00:00Z" }
+}

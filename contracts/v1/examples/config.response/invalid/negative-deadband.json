@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "config_version": 42,
+  "interval_s": 10,
+  "signals": [
+    {
+      "path": "tanks.fuel.0.currentLevel",
+      "source": "venus.com.victronenergy.tank.20",
+      "level": "history",
+      "deadband": -0.01
+    }
+  ],
+  "preview": { "active": false }
+}

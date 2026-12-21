@@ -1,0 +1,6 @@
+{
+  "error": {
+    "code": "token_revoked",
+    "message": "The device token has been revoked. Pair the device again."
+  }
+}

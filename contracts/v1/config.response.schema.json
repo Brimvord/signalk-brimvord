@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://brimvord.com/contracts/v1/config.response.schema.json",
+  "title": "GET /v1/config response",
+  "description": "Configuration for the agent. Signals not listed are off.",
+  "type": "object",
+  "required": ["v", "config_version", "interval_s", "signals", "preview"],
+  "properties": {
+    "v": { "const": 1 },
+    "config_version": {
+      "description": "Increases whenever the configuration changes. Also returned as the ETag header.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "interval_s": {
+      "description": "Default send interval in seconds for fast values.",
+      "enum": [10, 20, 60]
+    },
+    "signals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["path", "source", "level"],
+        "properties": {
+          "path": { "$ref": "common.schema.json#/$defs/path" },
+          "source": { "$ref": "common.schema.json#/$defs/source" },
+          "level": {
+            "description": "off: not sent. live: sent, only the latest value is stored. history: sent and stored as a time series.",
+            "enum": ["off", "live", "history"]
+          },
+          "interval_s": {
+            "description": "Override of the send interval for this signal, in seconds.",
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 3600
+          },
+          "deadband": {
+            "description": "Minimum change, in the signal's SI unit, before a slow value is sent again.",
+            "type": "number",
+            "minimum": 0
+          }
+        }
+      }
+    },
+    "preview": {
+      "description": "Live preview session started by the boat owner in the portal.",
+      "type": "object",
+      "required": ["active"],
+      "properties": {
+        "active": { "type": "boolean" },
+        "until": {
+          "description": "When the preview session ends. Required when active is true.",
+          "$ref": "common.schema.json#/$defs/timestamp"
+        }
+      },
+      "if": { "properties": { "active": { "const": true } } },
+      "then": { "required": ["until"] }
+    }
+  }
+}
