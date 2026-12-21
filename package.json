@@ -1,0 +1,24 @@
+{
+  "name": "signalk-brimvord",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Signal K plugin that sends selected vessel data to Brimvord",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Brimvord/signalk-brimvord.git"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test",
+    "format": "prettier --write .",
+    "format:check": "prettier --check ."
+  },
+  "devDependencies": {
+    "ajv": "^8.20.0",
+    "ajv-formats": "^3.0.1",
+    "prettier": "3.10.3"
+  }
+}

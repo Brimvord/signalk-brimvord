@@ -1,0 +1,27 @@
+{
+  "v": 1,
+  "signals": [
+    {
+      "path": "electrical.batteries.279.stateOfCharge",
+      "source": "venus.com.victronenergy.battery.279",
+      "units": "ratio",
+      "description": "State of charge, 1 = 100%",
+      "displayName": "House battery SOC",
+      "zones": [
+        { "upper": 0.2, "state": "alarm", "message": "Battery critically low" },
+        { "lower": 0.2, "upper": 0.4, "state": "warn" },
+        { "lower": 0.4, "state": "normal" }
+      ],
+      "value": 0.87,
+      "ts": "2026-12-21T10:00:00Z"
+    },
+    {
+      "path": "tanks.fuel.0.currentLevel",
+      "source": "venus.com.victronenergy.tank.20",
+      "units": "ratio",
+      "value": 0.62,
+      "ts": "2026-12-21T09:58:12Z"
+    },
+    { "path": "propulsion.port.revolutions", "source": "can0.0" }
+  ]
+}

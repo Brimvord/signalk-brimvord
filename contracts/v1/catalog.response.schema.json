@@ -1,0 +1,14 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://brimvord.com/contracts/v1/catalog.response.schema.json",
+  "title": "POST /v1/catalog response",
+  "type": "object",
+  "required": ["updated"],
+  "properties": {
+    "updated": {
+      "description": "Number of signals created or updated.",
+      "type": "integer",
+      "minimum": 0
+    }
+  }
+}

@@ -1,0 +1,36 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://brimvord.com/contracts/v1/ingest.response.schema.json",
+  "title": "POST /v1/ingest response",
+  "description": "Result of a stored batch. Items listed in rejected are invalid and must not be retried.",
+  "type": "object",
+  "required": ["accepted", "duplicates", "rejected"],
+  "properties": {
+    "accepted": {
+      "description": "Items stored for the first time.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "duplicates": {
+      "description": "Items already stored earlier, for example by a retry.",
+      "type": "integer",
+      "minimum": 0
+    },
+    "rejected": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["index", "kind", "reason"],
+        "properties": {
+          "index": {
+            "description": "Zero-based index in the measurements or positions array.",
+            "type": "integer",
+            "minimum": 0
+          },
+          "kind": { "enum": ["measurement", "position"] },
+          "reason": { "description": "Human-readable reason, for logs.", "type": "string" }
+        }
+      }
+    }
+  }
+}

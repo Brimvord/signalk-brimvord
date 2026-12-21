@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://brimvord.com/contracts/v1/ingest.request.schema.json",
+  "title": "POST /v1/ingest request",
+  "description": "A batch of measurements and positions. At most 5000 items (measurements and positions together) and 1 MB uncompressed per request.",
+  "type": "object",
+  "required": ["v", "batch_id", "sent_at", "measurements", "positions"],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "const": 1 },
+    "batch_id": {
+      "description": "Unique per batch. A retry of the same batch reuses the same batch_id and content.",
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "sent_at": {
+      "description": "When the agent sent the request, by the onboard clock.",
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "measurements": {
+      "type": "array",
+      "maxItems": 5000,
+      "items": { "$ref": "#/$defs/measurement" }
+    },
+    "positions": {
+      "type": "array",
+      "maxItems": 5000,
+      "items": { "$ref": "#/$defs/position" }
+    },
+    "dropped": {
+      "description": "Items discarded from the onboard buffer and not yet reported. Reported once.",
+      "type": "object",
+      "required": ["count", "since"],
+      "additionalProperties": false,
+      "properties": {
+        "count": { "type": "integer", "minimum": 1 },
+        "since": {
+          "description": "Timestamp of the oldest discarded item.",
+          "$ref": "common.schema.json#/$defs/timestamp"
+        }
+      }
+    }
+  },
+  "$defs": {
+    "measurement": {
+      "type": "object",
+      "required": ["path", "source", "ts", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "$ref": "common.schema.json#/$defs/path",
+          "not": { "const": "navigation.position" }
+        },
+        "source": { "$ref": "common.schema.json#/$defs/source" },
+        "ts": {
+          "description": "When the value was measured on board.",
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        "value": { "$ref": "common.schema.json#/$defs/value" }
+      }
+    },
+    "position": {
+      "type": "object",
+      "required": ["ts", "lat", "lon"],
+      "additionalProperties": false,
+      "properties": {
+        "ts": {
+          "description": "When the position was measured on board.",
+          "$ref": "common.schema.json#/$defs/timestamp"
+        },
+        "lat": {
+          "description": "Latitude in degrees.",
+          "type": "number",
+          "minimum": -90,
+          "maximum": 90
+        },
+        "lon": {
+          "description": "Longitude in degrees.",
+          "type": "number",
+          "minimum": -180,
+          "maximum": 180
+        },
+        "sog": { "description": "Speed over ground in m/s.", "type": "number", "minimum": 0 },
+        "cog": {
+          "description": "Course over ground, true, in radians.",
+          "$ref": "common.schema.json#/$defs/radians"
+        },
+        "heading": {
+          "description": "Heading, true, in radians.",
+          "$ref": "common.schema.json#/$defs/radians"
+        }
+      }
+    }
+  }
+}

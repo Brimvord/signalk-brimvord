@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://brimvord.com/contracts/v1/pair.response.schema.json",
+  "title": "POST /v1/pair response",
+  "type": "object",
+  "required": ["device_id", "token", "api_version"],
+  "properties": {
+    "device_id": {
+      "description": "Identifier of the paired device.",
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "token": {
+      "description": "Long-lived device token. Sent as Authorization: Bearer <token>. Store it securely and never log it.",
+      "type": "string",
+      "minLength": 32,
+      "maxLength": 512
+    },
+    "api_version": {
+      "description": "Major version of the agent API the device is paired for.",
+      "type": "integer",
+      "minimum": 1
+    }
+  }
+}

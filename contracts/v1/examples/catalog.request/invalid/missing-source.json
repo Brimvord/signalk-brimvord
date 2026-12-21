@@ -1,0 +1,4 @@
+{
+  "v": 1,
+  "signals": [{ "path": "electrical.batteries.279.stateOfCharge" }]
+}
