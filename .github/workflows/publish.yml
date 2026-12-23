@@ -1,0 +1,34 @@
+name: Publish
+
+# Publishes to npm when a version tag such as v0.1.0 is pushed. npm trusts this
+# workflow through OpenID Connect (trusted publishing), so there is no npm token.
+# The file name is part of the trusted publisher settings on npmjs.com.
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write # to identify the workflow to npm and sign the provenance
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+      - name: Check that the tag matches the version in package.json
+        run: test "$GITHUB_REF_NAME" = "v$(node -p "require('./package.json').version")"
+      - run: npm ci
+      - run: npm run format:check
+      - run: npm test
+      - name: Publish
+        run: npm publish --provenance --access public --tag "$NPM_TAG"
+        env:
+          NPM_TAG: ${{ contains(github.ref_name, '-') && 'beta' || 'latest' }}

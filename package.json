@@ -1,24 +1,51 @@
 {
   "name": "signalk-brimvord",
-  "version": "0.0.0",
-  "private": true,
-  "description": "Signal K plugin that sends selected vessel data to Brimvord",
+  "version": "0.1.0",
+  "description": "Sends selected data from your boat to Brimvord, for monitoring the boat remotely and sharing with family and friends",
+  "keywords": [
+    "signalk-node-server-plugin",
+    "signalk-category-cloud",
+    "signalk",
+    "brimvord",
+    "victron",
+    "venus-os",
+    "monitoring"
+  ],
+  "author": "Brimvord",
+  "homepage": "https://github.com/Brimvord/signalk-brimvord#readme",
+  "bugs": "https://github.com/Brimvord/signalk-brimvord/issues",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/Brimvord/signalk-brimvord.git"
   },
+  "main": "dist/index.js",
+  "files": [
+    "dist",
+    "CHANGELOG.md"
+  ],
+  "signalk": {
+    "displayName": "Brimvord"
+  },
   "engines": {
-    "node": ">=20"
+    "node": ">=22"
   },
   "scripts": {
-    "test": "node --test",
+    "clean": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\"",
+    "build": "npm run clean && tsc && node scripts/build-validators.js",
+    "prepack": "npm run build",
+    "pretest": "npm run build",
+    "test": "node --test \"test/*.test.js\"",
+    "test:integration": "node --test integration/*.test.js",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
   },
   "devDependencies": {
+    "@types/node": "^22.20.8",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
-    "prettier": "3.10.3"
+    "esbuild": "^0.28.2",
+    "prettier": "3.10.3",
+    "typescript": "^7.1.2"
   }
 }

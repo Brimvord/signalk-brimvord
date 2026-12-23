@@ -1,0 +1,8 @@
+{
+  "name": "signalk-brimvord-integration",
+  "private": true,
+  "description": "The Signal K server version the integration test runs against",
+  "dependencies": {
+    "signalk-server": "2.27.0"
+  }
+}
