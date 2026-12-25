@@ -3,7 +3,8 @@ import { BACKOFF_MAX_MS, BACKOFF_MIN_MS, RETRY_AFTER_MAX_MS } from './constants'
 /** Exponential backoff with full jitter, on a monotonic clock. */
 export class Backoff {
   failures = 0;
-  private nextAt = 0;
+  /** When the next attempt is allowed. */
+  nextAt = 0;
 
   constructor(private readonly random: () => number = Math.random) {}
 

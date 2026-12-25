@@ -1,6 +1,7 @@
 name: Publish
 
-# Publishes to npm when a version tag such as v0.1.0 is pushed. npm trusts this
+# Stages a version on npm when a tag such as v0.1.0 is pushed. It is not public
+# until a maintainer approves it on npmjs.com (staged publishing). npm trusts this
 # workflow through OpenID Connect (trusted publishing), so there is no npm token.
 # The file name is part of the trusted publisher settings on npmjs.com.
 
@@ -28,7 +29,7 @@ jobs:
       - run: npm ci
       - run: npm run format:check
       - run: npm test
-      - name: Publish
-        run: npm publish --provenance --access public --tag "$NPM_TAG"
+      - name: Stage for approval
+        run: npm stage publish --provenance --access public --tag "$NPM_TAG"
         env:
           NPM_TAG: ${{ contains(github.ref_name, '-') && 'beta' || 'latest' }}

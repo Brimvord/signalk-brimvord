@@ -2,12 +2,14 @@
 
 A [Signal K](https://signalk.org) plugin that sends selected data from your boat to [Brimvord](https://brimvord.com), a cloud service for monitoring a boat remotely and sharing its data with family and friends.
 
+> **Brimvord is in early development and is not a finished product.** For now you need an invitation to use it, and the plugin does nothing useful without one. Expect changes and faults, and do not rely on Brimvord for the safety of the boat.
+
 The plugin runs on the boat, in a Signal K server (for example on a Victron Cerbo GX with Venus OS Large, or a Raspberry Pi). You choose in Brimvord which signals to follow. The boat always initiates the connection, over HTTPS, and nothing on board can be controlled through the plugin.
 
 ## Requirements
 
 - Signal K Server on Node.js 22 or newer. Tested with Signal K Server 2.27.
-- A boat in Brimvord.
+- An invitation to Brimvord, and a boat there.
 
 ## Installation
 
@@ -27,7 +29,7 @@ About 20 seconds later the boat's signals appear in Brimvord, where you select t
 
 ## What is sent
 
-**The catalog** is a list of every signal on your own boat: path, source, unit, description, display name, zones, the latest value and when it was measured. It lets you choose signals in Brimvord. It is sent at startup, when signals appear or their metadata changes, and otherwise once a day. Brimvord keeps only the latest value in the catalog. Note that the latest value is included for **all** signals, also the position.
+**The catalog** is a list of every signal on your own boat: path, source, unit, description, display name, zones, the latest value and when it was measured. It lets you choose signals in Brimvord. It is sent at startup, when signals appear or their metadata changes, and otherwise once a day, in parts of up to 200 signals. Brimvord keeps only the latest value in the catalog. Note that the latest value is included for **all** signals, also the position.
 
 **Selected signals** are sent all the time:
 
@@ -62,18 +64,20 @@ The plugin keeps collecting and sends everything when the connection returns. Cu
 
 The status is shown under **Apps & Plugins → Plugin Config** and on the dashboard in the Signal K admin UI.
 
-| Status                                                      | What to do                                                                                                                                                |
-| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Waiting for pairing code                                    | Create a code in Brimvord and enter it in the plugin settings.                                                                                            |
-| The pairing code must look like ABCD-1234                   | Check the code for typing errors.                                                                                                                         |
-| The pairing code was not accepted                           | The code is wrong, used or older than 10 minutes. Create a new one.                                                                                       |
-| Connected – no signals selected in Brimvord                 | Select signals for the boat in the Brimvord portal.                                                                                                       |
-| Connected – nothing sent yet                                | The selected signals have not had a new value yet. Check that they are updated under **Data Browser**.                                                    |
-| Connected – last sent X s ago                               | Everything works.                                                                                                                                         |
-| No contact with Brimvord – storing locally (N measurements) | Check the boat's internet connection. The data is sent when the connection returns.                                                                       |
-| Token revoked – pair again                                  | The boat was disconnected in Brimvord. Create a new code and enter it. Collection stops until then, but unsent data is kept.                              |
-| The boat is archived in Brimvord                            | Restore the boat in Brimvord. Sending resumes within an hour, or at once if you restart the plugin. Collection stops until then, but unsent data is kept. |
-| Invalid API address                                         | Clear **API address** under **Advanced**. Only `https://` addresses are accepted, except for localhost.                                                   |
+| Status                                                                   | What to do                                                                                                                                                                                                                  |
+| ------------------------------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Waiting for pairing code                                                 | Create a code in Brimvord and enter it in the plugin settings.                                                                                                                                                              |
+| The pairing code must look like ABCD-1234                                | Check the code for typing errors.                                                                                                                                                                                           |
+| The pairing code was not accepted                                        | The code is wrong, used or older than 10 minutes. Create a new one.                                                                                                                                                         |
+| Connected – no signals selected in Brimvord                              | Select signals for the boat in the Brimvord portal.                                                                                                                                                                         |
+| Could not send catalog – retrying at 14:05:09 UTC                        | Brimvord has not received the list of signals on board, so signals may be missing in the portal. The plugin tries again by itself at the time shown. If it goes on for more than an hour, turn on the debug log to see why. |
+| Brimvord did not accept the whole catalog – trying again within 24 hours | Some signals may be missing in the portal. The reason is in the server log. Restart the plugin to try again at once.                                                                                                        |
+| Connected – nothing sent yet                                             | The selected signals have not had a new value yet. Check that they are updated under **Data Browser**.                                                                                                                      |
+| Connected – last sent X s ago                                            | Everything works.                                                                                                                                                                                                           |
+| No contact with Brimvord – storing locally (N measurements)              | Check the boat's internet connection. The data is sent when the connection returns.                                                                                                                                         |
+| Token revoked – pair again                                               | The boat was disconnected in Brimvord. Create a new code and enter it. Collection stops until then, but unsent data is kept.                                                                                                |
+| The boat is archived in Brimvord                                         | Restore the boat in Brimvord. Sending resumes within an hour, or at once if you restart the plugin. Collection stops until then, but unsent data is kept.                                                                   |
+| Invalid API address                                                      | Clear **API address** under **Advanced**. Only `https://` addresses are accepted, except for localhost.                                                                                                                     |
 
 For more detail, turn on **Enable debug log** for the plugin and look in **Server → Server Logs**. The log never contains the token or measured values.
 
@@ -89,7 +93,7 @@ npm run test:integration           # against a real Signal K server, takes about
 node integration/measure.js 15     # CPU and memory use, 15 minutes
 ```
 
-To release, update `version` in `package.json` and `CHANGELOG.md`, merge, and push a tag such as `v0.1.0`. GitHub Actions publishes it to npm.
+To release, update `version` in `package.json` and `CHANGELOG.md`, merge, and push a tag such as `v0.1.1`. GitHub Actions then stages the version on npm. It is not public until a maintainer approves it with two-factor authentication, under **Staged Packages** in the account menu on npmjs.com or with `npm stage approve <stage-id>`.
 
 ## License
 

@@ -42,6 +42,8 @@ export class Catalog {
   private units = new Map<string, string | undefined>();
   /** Metadata from the Signal K schema. Looking it up is slow and it never changes. */
   private readonly schemaMeta = new Map<string, Meta>();
+  /** The server refused some of the signals. They are not sent again before the next full update. */
+  refused = false;
   private fullAt = -Infinity;
   private previewed = new Map<string, string | undefined>();
   private chunkSize = CATALOG_CHUNK;
@@ -68,6 +70,7 @@ export class Catalog {
     if (now - this.fullAt >= CATALOG_FULL_MS) {
       this.fullAt = now;
       this.sent.clear();
+      this.refused = false;
     }
     return signals.filter((signal) => this.sent.get(keyOf(signal)) !== describe(signal));
   }

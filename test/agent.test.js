@@ -426,6 +426,73 @@ test('the catalog has metadata and is sent at start and when something changes',
   );
 });
 
+test('a catalog that does not get through is shown with the next attempt', async () => {
+  server.config.signals = [];
+  server.intercept = ({ path: p }) =>
+    p === '/v1/catalog' ? { status: 503, headers: { 'retry-after': '120' } } : undefined;
+  await startPaired();
+  await run(30, () => emit(POWER, 1));
+  assert.equal(server.count('/v1/catalog', 503), 1);
+  assert.equal(app.status.type, 'error');
+  const [, shown] = /^Could not send catalog – retrying at (\d\d:\d\d:\d\d) \S+$/.exec(
+    lastStatus(),
+  );
+
+  server.intercept = () => undefined;
+  let sentAt;
+  await run(120, () => {
+    emit(POWER, 1);
+    if (!sentAt && server.count('/v1/catalog', 200)) sentAt = clock.wall - 1000;
+  });
+  assert.equal(shown, new Date(sentAt).toLocaleTimeString('en-GB'));
+  assert.deepEqual(app.status, {
+    type: 'status',
+    message: 'Connected – no signals selected in Brimvord',
+  });
+});
+
+test('a failed preview is not shown as a failed catalog after the preview', async () => {
+  await startPaired();
+  await run(30, () => emit(POWER, 1));
+  const until = new Date(Date.now() + 60_000).toISOString();
+  server.setConfig({ preview: { active: true, until } });
+  server.intercept = ({ path: p }) => (p === '/v1/catalog' ? { status: 503 } : undefined);
+  await run(40, (i) => emit(POWER, i));
+  assert.match(lastStatus(), /^Could not send catalog/);
+  server.setConfig({ preview: { active: false } });
+  await run(120, (i) => emit(POWER, i));
+  assert.match(lastStatus(), /^Connected – last sent/);
+});
+
+test('a catalog the server refuses is shown until the next full update', async () => {
+  await startPaired();
+  server.intercept = ({ path: p }) => (p === '/v1/catalog' ? { status: 400 } : undefined);
+  await run(30, () => emit(POWER, 1));
+  assert.equal(app.status.type, 'error');
+  assert.match(lastStatus(), /did not accept the whole catalog/);
+  server.intercept = () => undefined;
+  await skip(DAY + 120, 60, () => emit(POWER, 1));
+  assert.match(lastStatus(), /^Connected/);
+  assert.equal(server.count('/v1/catalog'), 2);
+});
+
+test('a large catalog is sent in parts, and only the missing parts are sent again', async () => {
+  for (let i = 0; i < 450; i++) app.emit(`test.signal${i}.reading`, i, timestamp(), 'x');
+  const sizes = [];
+  let failed = false;
+  server.intercept = ({ path: p, body }) => {
+    if (p !== '/v1/catalog') return undefined;
+    sizes.push(JSON.parse(body.toString('utf8')).signals.length);
+    if (sizes.length !== 2 || failed) return undefined;
+    failed = true;
+    return { status: 503 };
+  };
+  await startPaired();
+  await run(40);
+  assert.deepEqual(sizes, [200, 200, 200, 50]);
+  assert.equal(server.catalog.size, 450);
+});
+
 test('every source of a path is in the catalog', async () => {
   await startPaired();
   emit(POWER, 100);
