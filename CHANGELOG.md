@@ -6,7 +6,7 @@ This project follows [Semantic Versioning](https://semver.org).
 
 - The status says when the catalog could not be sent, and when the next attempt is. Before, it could say _Connected – no signals selected_ while Brimvord had not received any signals to select.
 - The status also says when Brimvord did not accept the whole catalog.
-- The catalog is sent in parts of 200 signals, instead of 1000, so that boats with many signals do not overload a single request. If a part fails, only what is missing is sent again.
+- As a safeguard for large boats, the catalog is sent in parts of at most 200 signals, instead of 1000. If a part fails, only what is missing is sent again.
 - The README and the package description say that Brimvord is in early development and requires an invitation.
 
 ## 0.1.0
