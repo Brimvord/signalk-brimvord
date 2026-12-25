@@ -2,6 +2,16 @@
 
 const measurements = (count: number) => `${count} ${count === 1 ? 'measurement' : 'measurements'}`;
 
+/** With the time zone, since the clock on board is often set to UTC. */
+const timeOfDay = (time: Date) =>
+  time.toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hourCycle: 'h23',
+    timeZoneName: 'short',
+  });
+
 export const messages = {
   waitingForCode: 'Waiting for pairing code',
   pairing: 'Pairing with Brimvord…',
@@ -14,6 +24,9 @@ export const messages = {
   invalidUrl: 'Invalid API address – it must start with https://',
   connecting: 'Connecting to Brimvord…',
   noSignals: 'Connected – no signals selected in Brimvord',
+  catalogFailed: (nextAttempt: Date | undefined) =>
+    `Could not send catalog – retrying ${nextAttempt ? `at ${timeOfDay(nextAttempt)}` : 'now'}`,
+  catalogRefused: 'Brimvord did not accept the whole catalog – trying again within 24 hours',
   nothingSent: 'Connected – nothing sent yet',
   lastSent: (seconds: number, stored: number) =>
     `Connected – last sent ${seconds} s ago` +

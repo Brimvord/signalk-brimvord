@@ -554,16 +554,29 @@ export class Agent {
       if (result.kind === 'retry') {
         this.catalogBackoff.fail(this.monotonic(), result.retryAfterMs);
         this.app.debug(`Sending the catalog failed: ${result.reason}`);
+        this.updateStatus();
         return false;
       }
       if (result.kind === 'too-large' && this.catalog.shrink(chunk.length)) continue;
-      if (result.kind !== 'ok') this.app.error(`Catalog dropped: ${describe(result)}`);
+      if (result.kind !== 'ok') {
+        this.app.error(`Catalog dropped: ${describe(result)}`);
+        this.catalog.refused = true;
+      }
       this.catalogBackoff.reset();
       this.catalog.markSent(chunk);
       if (preview) this.catalog.markPreviewed(chunk);
       rest = rest.slice(chunk.length);
     }
+    // Also when nothing was left to send, so that an earlier failure is not shown any longer.
+    this.catalogBackoff.reset();
     return true;
+  }
+
+  /** When a failed catalog is sent again, or undefined if that is happening now. */
+  private nextCatalogAttempt(now: number): Date | undefined {
+    const dueAt = now < this.previewUntil ? this.previewAt : this.catalogAt;
+    const wait = Math.max(dueAt, this.catalogBackoff.nextAt) - now;
+    return wait > 0 ? new Date(this.now() + wait) : undefined;
   }
 
   // --- Status --------------------------------------------------------------
@@ -594,6 +607,10 @@ export class Agent {
           return [true, messages.noContact(this.buffer.total)];
         }
         if (!this.contacted) return [false, messages.connecting];
+        if (this.catalogBackoff.failures > 0) {
+          return [true, messages.catalogFailed(this.nextCatalogAttempt(now))];
+        }
+        if (this.catalog.refused) return [true, messages.catalogRefused];
         if (this.sampler.paths.length === 0) return [false, messages.noSignals];
         if (this.lastSentAt === undefined) return [false, messages.nothingSent];
         return [

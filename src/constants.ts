@@ -21,7 +21,8 @@ export const FAILURES_BEFORE_OTHER_URL = 5;
 export const CATALOG_FIRST_MS = 20 * SECOND;
 export const CATALOG_SCAN_MS = MINUTE;
 export const CATALOG_FULL_MS = DAY;
-export const CATALOG_CHUNK = 1000;
+/** Signals per catalog request. The server adds each part to what it already has. */
+export const CATALOG_CHUNK = 200;
 
 export const HEARTBEAT_MS = 5 * MINUTE;
 export const POSITION_DISTANCE_M = 25;
