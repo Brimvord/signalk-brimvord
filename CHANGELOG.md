@@ -2,6 +2,10 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
+## Unreleased
+
+- Added an engine for computed data points, with the kind `states`, and the format of the definitions in contract v1. The plugin does not use it yet.
+
 ## 0.1.1
 
 - The status says when the catalog could not be sent, and when the next attempt is. Before, it could say _Connected – no signals selected_ while Brimvord had not received any signals to select.

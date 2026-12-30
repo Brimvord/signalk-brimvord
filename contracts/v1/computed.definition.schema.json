@@ -1,0 +1,134 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://brimvord.com/contracts/v1/computed.definition.schema.json",
+  "title": "Computed data point",
+  "description": "Definition of a value that is calculated from other values. The kind decides how it is calculated, and which inputs, output and params it has.",
+  "type": "object",
+  "required": ["id", "name", "kind", "inputs", "output", "params"],
+  "additionalProperties": false,
+  "properties": {
+    "id": { "$ref": "common.schema.json#/$defs/uuid" },
+    "name": {
+      "description": "The user's own text, stored exactly as given.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200
+    },
+    "kind": {
+      "description": "states: one of several states, chosen by where a single number lies between thresholds. More kinds can be added to v1.",
+      "enum": ["states"]
+    },
+    "inputs": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 50,
+      "items": { "$ref": "#/$defs/input" }
+    },
+    "output": {
+      "type": "object",
+      "required": ["type"],
+      "properties": {
+        "type": { "description": "The data type of the result.", "type": "string" }
+      }
+    },
+    "params": { "type": "object" }
+  },
+  "allOf": [
+    {
+      "if": { "required": ["kind"], "properties": { "kind": { "const": "states" } } },
+      "then": {
+        "properties": {
+          "inputs": { "type": "array", "maxItems": 1 },
+          "output": { "$ref": "#/$defs/stateOutput" },
+          "params": { "$ref": "#/$defs/statesParams" }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "key": {
+      "description": "Identifies an input or a state within the definition.",
+      "type": "string",
+      "maxLength": 64,
+      "pattern": "^[A-Za-z][A-Za-z0-9_]*$"
+    },
+    "input": {
+      "description": "Either a Signal K signal (path and source) or another computed data point (computedId). Keys are unique within the definition.",
+      "oneOf": [
+        {
+          "type": "object",
+          "required": ["key", "path", "source"],
+          "additionalProperties": false,
+          "properties": {
+            "key": { "$ref": "#/$defs/key" },
+            "path": { "$ref": "common.schema.json#/$defs/path" },
+            "source": { "$ref": "common.schema.json#/$defs/source" }
+          }
+        },
+        {
+          "type": "object",
+          "required": ["key", "computedId"],
+          "additionalProperties": false,
+          "properties": {
+            "key": { "$ref": "#/$defs/key" },
+            "computedId": { "$ref": "common.schema.json#/$defs/uuid" }
+          }
+        }
+      ]
+    },
+    "stateOutput": {
+      "description": "The result is the key of one of the states.",
+      "type": "object",
+      "required": ["type", "states"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "state" },
+        "states": {
+          "description": "Sorted from low to high. Keys are unique.",
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "required": ["key", "label"],
+            "additionalProperties": false,
+            "properties": {
+              "key": { "$ref": "#/$defs/key" },
+              "label": {
+                "description": "The user's own text, stored exactly as given.",
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              }
+            }
+          }
+        }
+      }
+    },
+    "statesParams": {
+      "type": "object",
+      "required": ["thresholds", "hysteresis", "minDurationS"],
+      "additionalProperties": false,
+      "properties": {
+        "thresholds": {
+          "description": "One threshold in SI units between each pair of neighbouring states, strictly increasing. A threshold is the exclusive upper limit of the state below it.",
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 49,
+          "items": { "type": "number" }
+        },
+        "hysteresis": {
+          "description": "How far below a threshold, in SI units, the value must fall before the state goes down.",
+          "type": "number",
+          "minimum": 0
+        },
+        "minDurationS": {
+          "description": "How long, in seconds, a new state must last before it takes effect. At most one year.",
+          "type": "number",
+          "minimum": 0,
+          "maximum": 31536000
+        }
+      }
+    }
+  }
+}

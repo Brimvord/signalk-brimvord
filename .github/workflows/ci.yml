@@ -23,6 +23,19 @@ jobs:
       - run: npm ci
       - run: npm run format:check
       - run: npm test
+      - name: Check that the generated engine/schema.js is up to date
+        run: git diff --exit-code engine/schema.js
+
+  deno:
+    name: Engine in Deno
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: denoland/setup-deno@v2
+        with:
+          deno-version: v2.x
+      - run: deno check engine/index.ts
+      - run: npm run test:deno
 
   integration:
     name: Signal K Server 2.27

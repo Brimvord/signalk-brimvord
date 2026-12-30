@@ -57,6 +57,13 @@ Returns the selected signals, intervals and whether a live preview is active.
 - `interval_s` is the default interval for fast values. A signal can override it with its own `interval_s` and a `deadband` (minimum change, in the signal's SI unit, before a slow value is sent again).
 - `preview.active` is true while the boat owner has a live preview open in the portal, until `preview.until`. The endpoint for preview values will be added to v1 later.
 
+## Computed data points
+
+`computed.definition.schema.json` defines a value that is calculated from other values, for example states from a power. No endpoint uses it yet. The rules are in the [README of the engine](../../engine/README.md), which also checks what JSON Schema cannot express.
+
+- `kind` decides what `inputs`, `output` and `params` contain. The first kind is `states`.
+- New kinds are compatible changes. An engine that does not know a kind must reject the definition, and never guess.
+
 ## Authentication
 
 Every request except `POST /v1/pair` carries the device token:

@@ -1,0 +1,34 @@
+{
+  "id": "5f0c2a52-6b0e-4c5e-9d43-0a8f6f7f1c01",
+  "name": "Kabola",
+  "kind": "states",
+  "inputs": [
+    {
+      "key": "power",
+      "path": "electrical.inverters.290.acout.power",
+      "source": "venus.com.victronenergy.inverter.290"
+    }
+  ],
+  "output": {
+    "type": "state",
+    "states": [
+      {
+        "key": "off",
+        "label": "Av"
+      },
+      {
+        "key": "circulation",
+        "label": "Sirkulasjon"
+      },
+      {
+        "key": "burner",
+        "label": "Brenner"
+      }
+    ]
+  },
+  "params": {
+    "thresholds": ["10", 200],
+    "hysteresis": 5,
+    "minDurationS": 30
+  }
+}
