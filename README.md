@@ -85,9 +85,12 @@ For more detail, turn on **Enable debug log** for the plugin and look in **Serve
 
 The contract between the plugin and the Brimvord API is defined as JSON Schema in [`contracts/v1`](contracts/v1), with endpoints, authentication, status codes and limits in [`contracts/v1/README.md`](contracts/v1/README.md). The build compiles the schemas into the plugin, which validates everything it sends and receives. The published package has no dependencies.
 
+[`engine`](engine) calculates values from other values, and is meant to run both in Brimvord and on board. The plugin does not use it yet.
+
 ```bash
 npm ci
 npm test                           # build and unit tests
+npm run test:deno                  # the engine in Deno, which must be installed
 npm ci --prefix integration
 npm run test:integration           # against a real Signal K server, takes about 2 minutes
 node integration/measure.js 15     # CPU and memory use, 15 minutes

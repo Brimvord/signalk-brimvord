@@ -32,10 +32,11 @@
   },
   "scripts": {
     "clean": "node -e \"fs.rmSync('dist',{recursive:true,force:true})\"",
-    "build": "npm run clean && tsc && node scripts/build-validators.js",
+    "build": "npm run clean && tsc && tsc -p engine && node scripts/build-validators.js",
     "prepack": "npm run build",
     "pretest": "npm run build",
-    "test": "node --test \"test/*.test.js\"",
+    "test": "node --test \"test/*.test.js\" \"engine/test/*.test.js\"",
+    "test:deno": "deno check engine/index.ts && deno test --no-check --no-prompt --allow-read=contracts engine/test",
     "test:integration": "node --test integration/*.test.js",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
