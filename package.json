@@ -36,7 +36,7 @@
     "prepack": "npm run build",
     "pretest": "npm run build",
     "test": "node --test \"test/*.test.js\" \"engine/test/*.test.js\"",
-    "test:deno": "deno test --no-prompt --allow-read=contracts engine/test",
+    "test:deno": "deno check engine/index.ts && deno test --no-check --no-prompt --allow-read=contracts engine/test",
     "test:integration": "node --test integration/*.test.js",
     "format": "prettier --write .",
     "format:check": "prettier --check ."
