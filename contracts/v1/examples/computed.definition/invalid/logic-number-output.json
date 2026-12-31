@@ -1,0 +1,46 @@
+{
+  "id": "5f0c2a52-6b0e-4c5e-9d43-0a8f6f7f1c03",
+  "name": "Alt ok",
+  "kind": "logic",
+  "inputs": [
+    {
+      "key": "kabola",
+      "computedId": "5f0c2a52-6b0e-4c5e-9d43-0a8f6f7f1c01"
+    },
+    {
+      "key": "heaterOk",
+      "computedId": "5f0c2a52-6b0e-4c5e-9d43-0a8f6f7f1c02"
+    },
+    {
+      "key": "outside",
+      "path": "environment.outside.temperature",
+      "source": "venus.com.victronenergy.temperature.24"
+    }
+  ],
+  "output": {
+    "type": "number",
+    "unit": ""
+  },
+  "params": {
+    "combine": "all",
+    "conditions": [
+      {
+        "input": "kabola",
+        "op": "is",
+        "value": "off",
+        "not": true
+      },
+      {
+        "input": "heaterOk",
+        "op": "is",
+        "value": true
+      },
+      {
+        "input": "outside",
+        "op": "gt",
+        "value": 273.15
+      }
+    ],
+    "minDurationS": 0
+  }
+}

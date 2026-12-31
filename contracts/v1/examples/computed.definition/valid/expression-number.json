@@ -1,0 +1,24 @@
+{
+  "id": "5f0c2a52-6b0e-4c5e-9d43-0a8f6f7f1c06",
+  "name": "Power",
+  "kind": "expression",
+  "inputs": [
+    {
+      "key": "voltage",
+      "path": "electrical.batteries.279.voltage",
+      "source": "venus.com.victronenergy.battery.279"
+    },
+    {
+      "key": "current",
+      "path": "electrical.batteries.279.current",
+      "source": "venus.com.victronenergy.battery.279"
+    }
+  ],
+  "output": {
+    "type": "number",
+    "unit": "W"
+  },
+  "params": {
+    "expression": "round(voltage * current, 1)"
+  }
+}

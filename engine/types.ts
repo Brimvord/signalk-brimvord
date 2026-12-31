@@ -25,13 +25,71 @@ export interface StatesDefinition {
   };
 }
 
-/** Grows into a union as kinds are added. */
-export type ComputedDefinition = StatesDefinition;
+export interface NumberOutput {
+  type: 'number';
+  /** For example "l" or "K". Empty for a number without a unit. */
+  unit: string;
+}
+
+export interface BooleanOutput {
+  type: 'boolean';
+}
+
+export type Condition = {
+  /** The key of an input. */
+  input: string;
+  /** Reverses the result. */
+  not?: boolean;
+} & (
+  | { op: 'gt' | 'gte' | 'lt' | 'lte' | 'eq' | 'neq'; value: number }
+  /** The key of a state, or true or false. */
+  | { op: 'is'; value: string | boolean }
+);
+
+export interface LogicDefinition {
+  id: string;
+  name: string;
+  kind: 'logic';
+  inputs: Input[];
+  output: BooleanOutput;
+  params: {
+    combine: 'all' | 'any';
+    conditions: Condition[];
+    minDurationS: number;
+  };
+}
+
+interface ArithmeticDefinition<K extends string> {
+  id: string;
+  name: string;
+  kind: K;
+  inputs: Input[];
+  output: NumberOutput;
+  params: Record<string, never>;
+}
+
+export type SumDefinition = ArithmeticDefinition<'sum'>;
+
+/** The first input minus the second. */
+export type DifferenceDefinition = ArithmeticDefinition<'difference'>;
+
+export type ExpressionDefinition = {
+  id: string;
+  name: string;
+  kind: 'expression';
+  inputs: Input[];
+} & (
+  | { output: NumberOutput; params: { expression: string } }
+  | { output: BooleanOutput; params: { expression: string; minDurationS: number } }
+);
+
+export type ComputedDefinition =
+  StatesDefinition | LogicDefinition | SumDefinition | DifferenceDefinition | ExpressionDefinition;
 
 export interface Measurement {
   path: string;
   source: string;
-  /** Anything but a finite number, boolean or string counts as unknown. */
+  /** Anything but a finite number counts as unknown. */
   value: unknown;
   /** RFC 3339 with a time zone. */
   ts: string;
@@ -40,12 +98,24 @@ export interface Measurement {
 /** null is unknown. */
 export type Value = number | boolean | string | null;
 
+/** What one condition of "logic" gave. */
+export interface ConditionResult {
+  /** Position in `params.conditions`, counted from 0. */
+  condition: number;
+  /** null when the value is unknown. */
+  result: boolean | null;
+  /** The value of the input that was used. */
+  value: Value;
+}
+
 export interface Change {
   id: string;
   value: Value;
   /** When the value changed, in UTC. */
   ts: string;
   previous: Value;
+  /** Why the value changed. Only for the kind "logic". */
+  explanation?: ConditionResult[];
 }
 
 export interface CurrentValue {
@@ -53,6 +123,8 @@ export interface CurrentValue {
   value: Value;
   /** When the value last changed, in UTC. null until the first change. */
   ts: string | null;
+  /** What the latest inputs give. Only for the kind "logic". */
+  explanation?: ConditionResult[];
 }
 
 export type ErrorCode =
@@ -64,7 +136,14 @@ export type ErrorCode =
   | 'cycle'
   | 'input_type'
   | 'threshold_count'
-  | 'threshold_order';
+  | 'threshold_order'
+  | 'unknown_input'
+  | 'condition_type'
+  | 'unknown_state'
+  | 'reserved_key'
+  | 'expression_syntax'
+  | 'unknown_name'
+  | 'expression_type';
 
 export interface DefinitionError {
   /** Position in the list that was validated. */
@@ -75,6 +154,8 @@ export interface DefinitionError {
   /** JSON Pointer within the definition, '' for the whole definition. */
   path: string;
   message: string;
+  /** Where in an expression the error is, counted from 1. */
+  position?: number;
 }
 
 export type Json = null | boolean | number | string | Json[] | { [key: string]: Json };

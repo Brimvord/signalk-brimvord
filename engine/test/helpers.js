@@ -37,3 +37,26 @@ export function play(engine, series) {
     .update(measurements, now)
     .map(({ ts, value, previous }) => [(Date.parse(ts) - START) / 1000, value, previous]);
 }
+
+const define = (kind, output, id, inputs, params) => ({
+  id: uuid(id),
+  name: kind,
+  kind,
+  inputs: Object.entries(inputs).map(([key, input]) => ({ key, ...input })),
+  output,
+  params,
+});
+
+/** A signal for tests. */
+export const signal = (name) => ({ path: `test.${name}`, source: 'test' });
+
+/** Short ways to write definitions. `inputs` is { key: signal or { computedId } }. */
+export const logic = (id, inputs, conditions, { combine = 'all', minDurationS = 0 } = {}) =>
+  define('logic', { type: 'boolean' }, id, inputs, { combine, conditions, minDurationS });
+export const sum = (id, inputs) => define('sum', { type: 'number', unit: 'l' }, id, inputs, {});
+export const difference = (id, inputs) =>
+  define('difference', { type: 'number', unit: 'K' }, id, inputs, {});
+export const numberExpression = (id, inputs, expression) =>
+  define('expression', { type: 'number', unit: '' }, id, inputs, { expression });
+export const booleanExpression = (id, inputs, expression, minDurationS = 0) =>
+  define('expression', { type: 'boolean' }, id, inputs, { expression, minDurationS });

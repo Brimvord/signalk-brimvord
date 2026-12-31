@@ -1,6 +1,7 @@
 import type { AnyDefinition, Format, Kind } from './kinds/kind.ts';
 import type {
   Change,
+  ConditionResult,
   DefinitionError,
   Engine,
   EngineState,
@@ -36,6 +37,14 @@ interface Node {
   queue: InputEvent[];
 }
 
+interface PendingChange {
+  id: string;
+  value: Value;
+  ts: number;
+  previous: Value;
+  explanation?: ConditionResult[];
+}
+
 interface Target {
   node: Node;
   key: string;
@@ -68,11 +77,14 @@ export function create(
       definition.inputs,
       kind.signature(definition),
     ]);
-    const previous = saved[definition.id];
-    const state =
-      previous?.signature === signature
-        ? copy(previous)
-        : { signature, value: null, changedAt: null, clock: null, inputs: {}, memory: null };
+    const state = {
+      signature,
+      value: null,
+      changedAt: null,
+      clock: null,
+      inputs: {},
+      memory: null,
+    };
     nodes.set(definition.id, { definition, kind, state, dependents: [], queue: [] });
   }
 
@@ -92,6 +104,21 @@ export function create(
   }
   const order = sortByDependencies(nodes);
 
+  // What uses a computed data point that starts again must do so too. It would
+  // otherwise keep a result from a value that no longer exists.
+  const restored = new Set<string>();
+  for (const node of order) {
+    const { id, inputs } = node.definition;
+    const previous = saved[id];
+    if (
+      previous?.signature === node.state.signature &&
+      inputs.every((input) => !('computedId' in input) || restored.has(input.computedId))
+    ) {
+      node.state = copy(previous);
+      restored.add(id);
+    }
+  }
+
   return {
     update(measurements, now) {
       const nowMs = parseTimestamp(now);
@@ -109,7 +136,7 @@ export function create(
 
       // Measurements with the same time are handled together, so that a computed
       // data point never sees only some of them.
-      const changes: { id: string; value: Value; ts: number; previous: Value }[] = [];
+      const changes: PendingChange[] = [];
       for (let i = 0; i < events.length;) {
         const { ts } = events[i]!;
         for (; i < events.length && events[i]!.ts === ts; i++) {
@@ -130,10 +157,11 @@ export function create(
     },
 
     current: () =>
-      [...nodes].map(([id, { state }]) => ({
+      [...nodes].map(([id, node]) => ({
         id,
-        value: state.value,
-        ts: state.changedAt === null ? null : formatTimestamp(state.changedAt),
+        value: node.state.value,
+        ts: node.state.changedAt === null ? null : formatTimestamp(node.state.changedAt),
+        ...explain(node, inputValues(node)),
       })),
 
     getState: () => ({
@@ -144,13 +172,12 @@ export function create(
 }
 
 /** Handles the queue of a node, and passes the result on to its dependents. */
-function run(
-  { definition, kind, state, dependents, queue }: Node,
-  changes: { id: string; value: Value; ts: number; previous: Value }[],
-): void {
+function run(node: Node, changes: PendingChange[]): void {
+  const { definition, kind, state, dependents, queue } = node;
   queue.sort((a, b) => a.ts - b.ts);
   for (let i = 0; i < queue.length;) {
     const { ts } = queue[i]!;
+    const before = inputValues(node);
     for (; i < queue.length && queue[i]!.ts === ts; i++) {
       const { key, value } = queue[i]!;
       state.inputs[key] = { value, ts };
@@ -159,12 +186,17 @@ function run(
     const clock = Math.max(ts, state.clock ?? ts);
     state.clock = clock;
 
-    const inputs: { [key: string]: Value } = {};
-    for (const { key } of definition.inputs) inputs[key] = state.inputs[key]?.value ?? null;
+    const inputs = inputValues(node);
     const step = kind.step(definition, state, inputs, clock);
     state.memory = step.memory;
-    for (const { value, ts: at } of step.changes) {
-      changes.push({ id: definition.id, value, ts: at, previous: state.value });
+    for (const { value, ts: at, held } of step.changes) {
+      changes.push({
+        id: definition.id,
+        value,
+        ts: at,
+        previous: state.value,
+        ...explain(node, held ? before : inputs),
+      });
       state.value = value;
       state.changedAt = at;
       for (const { node, key } of dependents) node.queue.push({ key, value, ts: at });
@@ -179,6 +211,15 @@ function run(
   }
   queue.length = 0;
 }
+
+function inputValues({ definition, state }: Node): { [key: string]: Value } {
+  const inputs: { [key: string]: Value } = {};
+  for (const { key } of definition.inputs) inputs[key] = state.inputs[key]?.value ?? null;
+  return inputs;
+}
+
+const explain = ({ definition, kind }: Node, inputs: { readonly [key: string]: Value }) =>
+  kind.explain && { explanation: kind.explain(definition, inputs) };
 
 /** Every node after the ones it depends on. The definitions have no cycles. */
 function sortByDependencies(nodes: ReadonlyMap<string, Node>): Node[] {
@@ -196,10 +237,9 @@ function sortByDependencies(nodes: ReadonlyMap<string, Node>): Node[] {
 
 const signalId = ({ path, source }: Pick<Measurement, 'path' | 'source'>) => `${path}\n${source}`;
 
-function toValue(value: unknown): Value {
-  if (typeof value === 'number') return Number.isFinite(value) ? value : null;
-  return typeof value === 'boolean' || typeof value === 'string' ? value : null;
-}
+/** A signal is always used as a number. */
+const toValue = (value: unknown): Value =>
+  typeof value === 'number' && Number.isFinite(value) ? value : null;
 
 function parseTimestamp(text: string): number | null {
   const upper = String(text).toUpperCase();

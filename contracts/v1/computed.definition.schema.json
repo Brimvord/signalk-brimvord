@@ -15,8 +15,8 @@
       "maxLength": 200
     },
     "kind": {
-      "description": "states: one of several states, chosen by where a single number lies between thresholds. More kinds can be added to v1.",
-      "enum": ["states"]
+      "description": "states: one of several states, chosen by where a single number lies between thresholds. logic: true or false, from conditions that are combined. sum: the sum of all inputs. difference: the first input minus the second. expression: a number, or true or false, from an expression that the user writes. More kinds can be added to v1.",
+      "enum": ["states", "logic", "sum", "difference", "expression"]
     },
     "inputs": {
       "type": "array",
@@ -41,6 +41,81 @@
           "inputs": { "type": "array", "maxItems": 1 },
           "output": { "$ref": "#/$defs/stateOutput" },
           "params": { "$ref": "#/$defs/statesParams" }
+        }
+      }
+    },
+    {
+      "if": { "required": ["kind"], "properties": { "kind": { "const": "logic" } } },
+      "then": {
+        "properties": {
+          "output": { "$ref": "#/$defs/booleanOutput" },
+          "params": { "$ref": "#/$defs/logicParams" }
+        }
+      }
+    },
+    {
+      "if": { "required": ["kind"], "properties": { "kind": { "enum": ["sum", "difference"] } } },
+      "then": {
+        "properties": {
+          "output": { "$ref": "#/$defs/numberOutput" },
+          "params": { "$ref": "#/$defs/noParams" }
+        }
+      }
+    },
+    {
+      "if": { "required": ["kind"], "properties": { "kind": { "const": "sum" } } },
+      "then": { "properties": { "inputs": { "type": "array", "minItems": 2, "maxItems": 20 } } }
+    },
+    {
+      "if": { "required": ["kind"], "properties": { "kind": { "const": "difference" } } },
+      "then": { "properties": { "inputs": { "type": "array", "minItems": 2, "maxItems": 2 } } }
+    },
+    {
+      "if": { "required": ["kind"], "properties": { "kind": { "const": "expression" } } },
+      "then": {
+        "properties": {
+          "output": {
+            "type": "object",
+            "properties": { "type": { "enum": ["number", "boolean"] } }
+          }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["kind", "output"],
+        "properties": {
+          "kind": { "const": "expression" },
+          "output": {
+            "type": "object",
+            "required": ["type"],
+            "properties": { "type": { "const": "number" } }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "output": { "$ref": "#/$defs/numberOutput" },
+          "params": { "$ref": "#/$defs/numberExpressionParams" }
+        }
+      }
+    },
+    {
+      "if": {
+        "required": ["kind", "output"],
+        "properties": {
+          "kind": { "const": "expression" },
+          "output": {
+            "type": "object",
+            "required": ["type"],
+            "properties": { "type": { "const": "boolean" } }
+          }
+        }
+      },
+      "then": {
+        "properties": {
+          "output": { "$ref": "#/$defs/booleanOutput" },
+          "params": { "$ref": "#/$defs/booleanExpressionParams" }
         }
       }
     }
@@ -75,6 +150,31 @@
           }
         }
       ]
+    },
+    "minDurationS": {
+      "description": "How long, in seconds, a new state or result must last before it takes effect. At most one year.",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 31536000
+    },
+    "numberOutput": {
+      "type": "object",
+      "required": ["type", "unit"],
+      "additionalProperties": false,
+      "properties": {
+        "type": { "const": "number" },
+        "unit": {
+          "description": "The unit of the result, for example l or K. Empty for a number without a unit. The engine does not check it against the inputs.",
+          "type": "string",
+          "maxLength": 32
+        }
+      }
+    },
+    "booleanOutput": {
+      "type": "object",
+      "required": ["type"],
+      "additionalProperties": false,
+      "properties": { "type": { "const": "boolean" } }
     },
     "stateOutput": {
       "description": "The result is the key of one of the states.",
@@ -122,12 +222,67 @@
           "type": "number",
           "minimum": 0
         },
-        "minDurationS": {
-          "description": "How long, in seconds, a new state must last before it takes effect. At most one year.",
-          "type": "number",
-          "minimum": 0,
-          "maximum": 31536000
-        }
+        "minDurationS": { "$ref": "#/$defs/minDurationS" }
+      }
+    },
+    "logicParams": {
+      "type": "object",
+      "required": ["combine", "conditions", "minDurationS"],
+      "additionalProperties": false,
+      "properties": {
+        "combine": {
+          "description": "all: true when every condition is true. any: true when at least one is.",
+          "enum": ["all", "any"]
+        },
+        "conditions": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": { "$ref": "#/$defs/condition" }
+        },
+        "minDurationS": { "$ref": "#/$defs/minDurationS" }
+      }
+    },
+    "condition": {
+      "type": "object",
+      "required": ["input", "op", "value"],
+      "additionalProperties": false,
+      "properties": {
+        "input": { "$ref": "#/$defs/key" },
+        "op": {
+          "description": "gt, gte, lt, lte, eq and neq compare a number. is compares a state, or true and false.",
+          "enum": ["gt", "gte", "lt", "lte", "eq", "neq", "is"]
+        },
+        "value": {
+          "description": "A number in SI units, the key of a state, or true or false.",
+          "type": ["number", "string", "boolean"]
+        },
+        "not": { "description": "Reverses the result.", "type": "boolean", "default": false }
+      },
+      "if": { "required": ["op"], "properties": { "op": { "const": "is" } } },
+      "then": { "properties": { "value": { "type": ["string", "boolean"] } } },
+      "else": { "properties": { "value": { "type": "number" } } }
+    },
+    "noParams": { "type": "object", "additionalProperties": false },
+    "expression": {
+      "description": "The language is described in the README of the engine.",
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 500
+    },
+    "numberExpressionParams": {
+      "type": "object",
+      "required": ["expression"],
+      "additionalProperties": false,
+      "properties": { "expression": { "$ref": "#/$defs/expression" } }
+    },
+    "booleanExpressionParams": {
+      "type": "object",
+      "required": ["expression", "minDurationS"],
+      "additionalProperties": false,
+      "properties": {
+        "expression": { "$ref": "#/$defs/expression" },
+        "minDurationS": { "$ref": "#/$defs/minDurationS" }
       }
     }
   }

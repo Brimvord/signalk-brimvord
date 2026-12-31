@@ -5,6 +5,8 @@ This project follows [Semantic Versioning](https://semver.org).
 ## Unreleased
 
 - Added an engine for computed data points, with the kind `states`, and the format of the definitions in contract v1. The plugin does not use it yet.
+- The engine has four more kinds: `logic` (true or false from conditions, with an explanation of the result), `sum`, `difference` and `expression` (a small expression language). Definitions of the kind `states` work as before.
+- A computed data point now also starts again when one that it uses was changed, instead of keeping a result from the old definition.
 
 ## 0.1.1
 

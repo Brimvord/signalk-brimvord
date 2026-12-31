@@ -26,7 +26,7 @@ var require_ucs2length = __commonJS({
 });
 
 // <stdin>
-var computedDefinition = validate20, schema31 = { $schema: "https://json-schema.org/draft/2020-12/schema", $id: "https://brimvord.com/contracts/v1/computed.definition.schema.json", title: "Computed data point", description: "Definition of a value that is calculated from other values. The kind decides how it is calculated, and which inputs, output and params it has.", type: "object", required: ["id", "name", "kind", "inputs", "output", "params"], additionalProperties: !1, properties: { id: { $ref: "common.schema.json#/$defs/uuid" }, name: { description: "The user's own text, stored exactly as given.", type: "string", minLength: 1, maxLength: 200 }, kind: { description: "states: one of several states, chosen by where a single number lies between thresholds. More kinds can be added to v1.", enum: ["states"] }, inputs: { type: "array", minItems: 1, maxItems: 50, items: { $ref: "#/$defs/input" } }, output: { type: "object", required: ["type"], properties: { type: { description: "The data type of the result.", type: "string" } } }, params: { type: "object" } }, allOf: [{ if: { required: ["kind"], properties: { kind: { const: "states" } } }, then: { properties: { inputs: { type: "array", maxItems: 1 }, output: { $ref: "#/$defs/stateOutput" }, params: { $ref: "#/$defs/statesParams" } } } }], $defs: { key: { description: "Identifies an input or a state within the definition.", type: "string", maxLength: 64, pattern: "^[A-Za-z][A-Za-z0-9_]*$" }, input: { description: "Either a Signal K signal (path and source) or another computed data point (computedId). Keys are unique within the definition.", oneOf: [{ type: "object", required: ["key", "path", "source"], additionalProperties: !1, properties: { key: { $ref: "#/$defs/key" }, path: { $ref: "common.schema.json#/$defs/path" }, source: { $ref: "common.schema.json#/$defs/source" } } }, { type: "object", required: ["key", "computedId"], additionalProperties: !1, properties: { key: { $ref: "#/$defs/key" }, computedId: { $ref: "common.schema.json#/$defs/uuid" } } }] }, stateOutput: { description: "The result is the key of one of the states.", type: "object", required: ["type", "states"], additionalProperties: !1, properties: { type: { const: "state" }, states: { description: "Sorted from low to high. Keys are unique.", type: "array", minItems: 2, maxItems: 50, items: { type: "object", required: ["key", "label"], additionalProperties: !1, properties: { key: { $ref: "#/$defs/key" }, label: { description: "The user's own text, stored exactly as given.", type: "string", minLength: 1, maxLength: 200 } } } } } }, statesParams: { type: "object", required: ["thresholds", "hysteresis", "minDurationS"], additionalProperties: !1, properties: { thresholds: { description: "One threshold in SI units between each pair of neighbouring states, strictly increasing. A threshold is the exclusive upper limit of the state below it.", type: "array", minItems: 1, maxItems: 49, items: { type: "number" } }, hysteresis: { description: "How far below a threshold, in SI units, the value must fall before the state goes down.", type: "number", minimum: 0 }, minDurationS: { description: "How long, in seconds, a new state must last before it takes effect. At most one year.", type: "number", minimum: 0, maximum: 31536e3 } } } } };
+var computedDefinition = validate20, schema31 = { $schema: "https://json-schema.org/draft/2020-12/schema", $id: "https://brimvord.com/contracts/v1/computed.definition.schema.json", title: "Computed data point", description: "Definition of a value that is calculated from other values. The kind decides how it is calculated, and which inputs, output and params it has.", type: "object", required: ["id", "name", "kind", "inputs", "output", "params"], additionalProperties: !1, properties: { id: { $ref: "common.schema.json#/$defs/uuid" }, name: { description: "The user's own text, stored exactly as given.", type: "string", minLength: 1, maxLength: 200 }, kind: { description: "states: one of several states, chosen by where a single number lies between thresholds. logic: true or false, from conditions that are combined. sum: the sum of all inputs. difference: the first input minus the second. expression: a number, or true or false, from an expression that the user writes. More kinds can be added to v1.", enum: ["states", "logic", "sum", "difference", "expression"] }, inputs: { type: "array", minItems: 1, maxItems: 50, items: { $ref: "#/$defs/input" } }, output: { type: "object", required: ["type"], properties: { type: { description: "The data type of the result.", type: "string" } } }, params: { type: "object" } }, allOf: [{ if: { required: ["kind"], properties: { kind: { const: "states" } } }, then: { properties: { inputs: { type: "array", maxItems: 1 }, output: { $ref: "#/$defs/stateOutput" }, params: { $ref: "#/$defs/statesParams" } } } }, { if: { required: ["kind"], properties: { kind: { const: "logic" } } }, then: { properties: { output: { $ref: "#/$defs/booleanOutput" }, params: { $ref: "#/$defs/logicParams" } } } }, { if: { required: ["kind"], properties: { kind: { enum: ["sum", "difference"] } } }, then: { properties: { output: { $ref: "#/$defs/numberOutput" }, params: { $ref: "#/$defs/noParams" } } } }, { if: { required: ["kind"], properties: { kind: { const: "sum" } } }, then: { properties: { inputs: { type: "array", minItems: 2, maxItems: 20 } } } }, { if: { required: ["kind"], properties: { kind: { const: "difference" } } }, then: { properties: { inputs: { type: "array", minItems: 2, maxItems: 2 } } } }, { if: { required: ["kind"], properties: { kind: { const: "expression" } } }, then: { properties: { output: { type: "object", properties: { type: { enum: ["number", "boolean"] } } } } } }, { if: { required: ["kind", "output"], properties: { kind: { const: "expression" }, output: { type: "object", required: ["type"], properties: { type: { const: "number" } } } } }, then: { properties: { output: { $ref: "#/$defs/numberOutput" }, params: { $ref: "#/$defs/numberExpressionParams" } } } }, { if: { required: ["kind", "output"], properties: { kind: { const: "expression" }, output: { type: "object", required: ["type"], properties: { type: { const: "boolean" } } } } }, then: { properties: { output: { $ref: "#/$defs/booleanOutput" }, params: { $ref: "#/$defs/booleanExpressionParams" } } } }], $defs: { key: { description: "Identifies an input or a state within the definition.", type: "string", maxLength: 64, pattern: "^[A-Za-z][A-Za-z0-9_]*$" }, input: { description: "Either a Signal K signal (path and source) or another computed data point (computedId). Keys are unique within the definition.", oneOf: [{ type: "object", required: ["key", "path", "source"], additionalProperties: !1, properties: { key: { $ref: "#/$defs/key" }, path: { $ref: "common.schema.json#/$defs/path" }, source: { $ref: "common.schema.json#/$defs/source" } } }, { type: "object", required: ["key", "computedId"], additionalProperties: !1, properties: { key: { $ref: "#/$defs/key" }, computedId: { $ref: "common.schema.json#/$defs/uuid" } } }] }, minDurationS: { description: "How long, in seconds, a new state or result must last before it takes effect. At most one year.", type: "number", minimum: 0, maximum: 31536e3 }, numberOutput: { type: "object", required: ["type", "unit"], additionalProperties: !1, properties: { type: { const: "number" }, unit: { description: "The unit of the result, for example l or K. Empty for a number without a unit. The engine does not check it against the inputs.", type: "string", maxLength: 32 } } }, booleanOutput: { type: "object", required: ["type"], additionalProperties: !1, properties: { type: { const: "boolean" } } }, stateOutput: { description: "The result is the key of one of the states.", type: "object", required: ["type", "states"], additionalProperties: !1, properties: { type: { const: "state" }, states: { description: "Sorted from low to high. Keys are unique.", type: "array", minItems: 2, maxItems: 50, items: { type: "object", required: ["key", "label"], additionalProperties: !1, properties: { key: { $ref: "#/$defs/key" }, label: { description: "The user's own text, stored exactly as given.", type: "string", minLength: 1, maxLength: 200 } } } } } }, statesParams: { type: "object", required: ["thresholds", "hysteresis", "minDurationS"], additionalProperties: !1, properties: { thresholds: { description: "One threshold in SI units between each pair of neighbouring states, strictly increasing. A threshold is the exclusive upper limit of the state below it.", type: "array", minItems: 1, maxItems: 49, items: { type: "number" } }, hysteresis: { description: "How far below a threshold, in SI units, the value must fall before the state goes down.", type: "number", minimum: 0 }, minDurationS: { $ref: "#/$defs/minDurationS" } } }, logicParams: { type: "object", required: ["combine", "conditions", "minDurationS"], additionalProperties: !1, properties: { combine: { description: "all: true when every condition is true. any: true when at least one is.", enum: ["all", "any"] }, conditions: { type: "array", minItems: 1, maxItems: 50, items: { $ref: "#/$defs/condition" } }, minDurationS: { $ref: "#/$defs/minDurationS" } } }, condition: { type: "object", required: ["input", "op", "value"], additionalProperties: !1, properties: { input: { $ref: "#/$defs/key" }, op: { description: "gt, gte, lt, lte, eq and neq compare a number. is compares a state, or true and false.", enum: ["gt", "gte", "lt", "lte", "eq", "neq", "is"] }, value: { description: "A number in SI units, the key of a state, or true or false.", type: ["number", "string", "boolean"] }, not: { description: "Reverses the result.", type: "boolean", default: !1 } }, if: { required: ["op"], properties: { op: { const: "is" } } }, then: { properties: { value: { type: ["string", "boolean"] } } }, else: { properties: { value: { type: "number" } } } }, noParams: { type: "object", additionalProperties: !1 }, expression: { description: "The language is described in the README of the engine.", type: "string", minLength: 1, maxLength: 500 }, numberExpressionParams: { type: "object", required: ["expression"], additionalProperties: !1, properties: { expression: { $ref: "#/$defs/expression" } } }, booleanExpressionParams: { type: "object", required: ["expression", "minDurationS"], additionalProperties: !1, properties: { expression: { $ref: "#/$defs/expression" }, minDurationS: { $ref: "#/$defs/minDurationS" } } } } };
 var func1 = require_ucs2length().default, pattern4 = new RegExp("^[A-Za-z][A-Za-z0-9_]*$", "u");
 function validate21(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null, errors = 0, evaluated0 = validate21.evaluated;
@@ -125,9 +125,355 @@ function validate21(data, { instancePath = "", parentData, parentDataProperty, r
   return validate21.errors = vErrors, errors === 0;
 }
 validate21.evaluated = { props: !0, dynamicProps: !1, dynamicItems: !1 };
-var pattern6 = new RegExp("^vessels\\.", "u"), pattern7 = new RegExp("^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$", "u"), formats0 = /^(?:urn:uuid:)?[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
-function validate24(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
-  let vErrors = null, errors = 0, evaluated0 = validate24.evaluated;
+function validate23(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
+  let vErrors = null, errors = 0, evaluated0 = validate23.evaluated;
+  if (evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0), data && typeof data == "object" && !Array.isArray(data)) {
+    if (data.thresholds === void 0) {
+      let err0 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "thresholds" }, message: "must have required property 'thresholds'" };
+      vErrors === null ? vErrors = [err0] : vErrors.push(err0), errors++;
+    }
+    if (data.hysteresis === void 0) {
+      let err1 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "hysteresis" }, message: "must have required property 'hysteresis'" };
+      vErrors === null ? vErrors = [err1] : vErrors.push(err1), errors++;
+    }
+    if (data.minDurationS === void 0) {
+      let err2 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "minDurationS" }, message: "must have required property 'minDurationS'" };
+      vErrors === null ? vErrors = [err2] : vErrors.push(err2), errors++;
+    }
+    for (let key0 in data)
+      if (!(key0 === "thresholds" || key0 === "hysteresis" || key0 === "minDurationS")) {
+        let err3 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
+        vErrors === null ? vErrors = [err3] : vErrors.push(err3), errors++;
+      }
+    if (data.thresholds !== void 0) {
+      let data0 = data.thresholds;
+      if (Array.isArray(data0)) {
+        if (data0.length > 49) {
+          let err4 = { instancePath: instancePath + "/thresholds", schemaPath: "#/properties/thresholds/maxItems", keyword: "maxItems", params: { limit: 49 }, message: "must NOT have more than 49 items" };
+          vErrors === null ? vErrors = [err4] : vErrors.push(err4), errors++;
+        }
+        if (data0.length < 1) {
+          let err5 = { instancePath: instancePath + "/thresholds", schemaPath: "#/properties/thresholds/minItems", keyword: "minItems", params: { limit: 1 }, message: "must NOT have fewer than 1 items" };
+          vErrors === null ? vErrors = [err5] : vErrors.push(err5), errors++;
+        }
+        let len0 = data0.length;
+        for (let i0 = 0; i0 < len0; i0++) {
+          let data1 = data0[i0];
+          if (!(typeof data1 == "number" && isFinite(data1))) {
+            let err6 = { instancePath: instancePath + "/thresholds/" + i0, schemaPath: "#/properties/thresholds/items/type", keyword: "type", params: { type: "number" }, message: "must be number" };
+            vErrors === null ? vErrors = [err6] : vErrors.push(err6), errors++;
+          }
+        }
+      } else {
+        let err7 = { instancePath: instancePath + "/thresholds", schemaPath: "#/properties/thresholds/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+        vErrors === null ? vErrors = [err7] : vErrors.push(err7), errors++;
+      }
+    }
+    if (data.hysteresis !== void 0) {
+      let data2 = data.hysteresis;
+      if (typeof data2 == "number" && isFinite(data2)) {
+        if (data2 < 0 || isNaN(data2)) {
+          let err8 = { instancePath: instancePath + "/hysteresis", schemaPath: "#/properties/hysteresis/minimum", keyword: "minimum", params: { comparison: ">=", limit: 0 }, message: "must be >= 0" };
+          vErrors === null ? vErrors = [err8] : vErrors.push(err8), errors++;
+        }
+      } else {
+        let err9 = { instancePath: instancePath + "/hysteresis", schemaPath: "#/properties/hysteresis/type", keyword: "type", params: { type: "number" }, message: "must be number" };
+        vErrors === null ? vErrors = [err9] : vErrors.push(err9), errors++;
+      }
+    }
+    if (data.minDurationS !== void 0) {
+      let data3 = data.minDurationS;
+      if (typeof data3 == "number" && isFinite(data3)) {
+        if (data3 > 31536e3 || isNaN(data3)) {
+          let err10 = { instancePath: instancePath + "/minDurationS", schemaPath: "#/$defs/minDurationS/maximum", keyword: "maximum", params: { comparison: "<=", limit: 31536e3 }, message: "must be <= 31536000" };
+          vErrors === null ? vErrors = [err10] : vErrors.push(err10), errors++;
+        }
+        if (data3 < 0 || isNaN(data3)) {
+          let err11 = { instancePath: instancePath + "/minDurationS", schemaPath: "#/$defs/minDurationS/minimum", keyword: "minimum", params: { comparison: ">=", limit: 0 }, message: "must be >= 0" };
+          vErrors === null ? vErrors = [err11] : vErrors.push(err11), errors++;
+        }
+      } else {
+        let err12 = { instancePath: instancePath + "/minDurationS", schemaPath: "#/$defs/minDurationS/type", keyword: "type", params: { type: "number" }, message: "must be number" };
+        vErrors === null ? vErrors = [err12] : vErrors.push(err12), errors++;
+      }
+    }
+  } else {
+    let err13 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+    vErrors === null ? vErrors = [err13] : vErrors.push(err13), errors++;
+  }
+  return validate23.errors = vErrors, errors === 0;
+}
+validate23.evaluated = { props: !0, dynamicProps: !1, dynamicItems: !1 };
+var schema37 = { type: "object", required: ["combine", "conditions", "minDurationS"], additionalProperties: !1, properties: { combine: { description: "all: true when every condition is true. any: true when at least one is.", enum: ["all", "any"] }, conditions: { type: "array", minItems: 1, maxItems: 50, items: { $ref: "#/$defs/condition" } }, minDurationS: { $ref: "#/$defs/minDurationS" } } }, schema38 = { type: "object", required: ["input", "op", "value"], additionalProperties: !1, properties: { input: { $ref: "#/$defs/key" }, op: { description: "gt, gte, lt, lte, eq and neq compare a number. is compares a state, or true and false.", enum: ["gt", "gte", "lt", "lte", "eq", "neq", "is"] }, value: { description: "A number in SI units, the key of a state, or true or false.", type: ["number", "string", "boolean"] }, not: { description: "Reverses the result.", type: "boolean", default: !1 } }, if: { required: ["op"], properties: { op: { const: "is" } } }, then: { properties: { value: { type: ["string", "boolean"] } } }, else: { properties: { value: { type: "number" } } } };
+function validate26(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
+  let vErrors = null, errors = 0, evaluated0 = validate26.evaluated;
+  evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0);
+  let _errs1 = errors, valid0 = !0, _errs2 = errors;
+  if (data && typeof data == "object" && !Array.isArray(data)) {
+    let missing0;
+    if (data.op === void 0 && (missing0 = "op")) {
+      let err0 = {};
+      vErrors === null ? vErrors = [err0] : vErrors.push(err0), errors++;
+    } else if (data.op !== void 0 && data.op !== "is") {
+      let err1 = {};
+      vErrors === null ? vErrors = [err1] : vErrors.push(err1), errors++;
+    }
+  }
+  var _valid0 = _errs2 === errors;
+  errors = _errs1, vErrors !== null && (_errs1 ? vErrors.length = _errs1 : vErrors = null);
+  let ifClause0;
+  if (_valid0) {
+    let _errs4 = errors;
+    if (data && typeof data == "object" && !Array.isArray(data) && data.value !== void 0) {
+      let data1 = data.value;
+      if (typeof data1 != "string" && typeof data1 != "boolean") {
+        let err2 = { instancePath: instancePath + "/value", schemaPath: "#/then/properties/value/type", keyword: "type", params: { type: schema38.then.properties.value.type }, message: "must be string,boolean" };
+        vErrors === null ? vErrors = [err2] : vErrors.push(err2), errors++;
+      }
+    }
+    var _valid0 = _errs4 === errors;
+    if (valid0 = _valid0, valid0) {
+      var props0 = {};
+      props0.value = !0, props0.op = !0;
+    }
+    ifClause0 = "then";
+  } else {
+    let _errs7 = errors;
+    if (data && typeof data == "object" && !Array.isArray(data) && data.value !== void 0) {
+      let data2 = data.value;
+      if (!(typeof data2 == "number" && isFinite(data2))) {
+        let err3 = { instancePath: instancePath + "/value", schemaPath: "#/else/properties/value/type", keyword: "type", params: { type: "number" }, message: "must be number" };
+        vErrors === null ? vErrors = [err3] : vErrors.push(err3), errors++;
+      }
+    }
+    var _valid0 = _errs7 === errors;
+    valid0 = _valid0, valid0 && props0 !== !0 && (props0 = props0 || {}, props0.value = !0), ifClause0 = "else";
+  }
+  if (!valid0) {
+    let err4 = { instancePath, schemaPath: "#/if", keyword: "if", params: { failingKeyword: ifClause0 }, message: 'must match "' + ifClause0 + '" schema' };
+    vErrors === null ? vErrors = [err4] : vErrors.push(err4), errors++;
+  }
+  if (data && typeof data == "object" && !Array.isArray(data)) {
+    if (data.input === void 0) {
+      let err5 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "input" }, message: "must have required property 'input'" };
+      vErrors === null ? vErrors = [err5] : vErrors.push(err5), errors++;
+    }
+    if (data.op === void 0) {
+      let err6 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "op" }, message: "must have required property 'op'" };
+      vErrors === null ? vErrors = [err6] : vErrors.push(err6), errors++;
+    }
+    if (data.value === void 0) {
+      let err7 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "value" }, message: "must have required property 'value'" };
+      vErrors === null ? vErrors = [err7] : vErrors.push(err7), errors++;
+    }
+    for (let key0 in data)
+      if (!(key0 === "input" || key0 === "op" || key0 === "value" || key0 === "not")) {
+        let err8 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
+        vErrors === null ? vErrors = [err8] : vErrors.push(err8), errors++;
+      }
+    if (data.input !== void 0) {
+      let data3 = data.input;
+      if (typeof data3 == "string") {
+        if (func1(data3) > 64) {
+          let err9 = { instancePath: instancePath + "/input", schemaPath: "#/$defs/key/maxLength", keyword: "maxLength", params: { limit: 64 }, message: "must NOT have more than 64 characters" };
+          vErrors === null ? vErrors = [err9] : vErrors.push(err9), errors++;
+        }
+        if (!pattern4.test(data3)) {
+          let err10 = { instancePath: instancePath + "/input", schemaPath: "#/$defs/key/pattern", keyword: "pattern", params: { pattern: "^[A-Za-z][A-Za-z0-9_]*$" }, message: 'must match pattern "^[A-Za-z][A-Za-z0-9_]*$"' };
+          vErrors === null ? vErrors = [err10] : vErrors.push(err10), errors++;
+        }
+      } else {
+        let err11 = { instancePath: instancePath + "/input", schemaPath: "#/$defs/key/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+        vErrors === null ? vErrors = [err11] : vErrors.push(err11), errors++;
+      }
+    }
+    if (data.op !== void 0) {
+      let data4 = data.op;
+      if (!(data4 === "gt" || data4 === "gte" || data4 === "lt" || data4 === "lte" || data4 === "eq" || data4 === "neq" || data4 === "is")) {
+        let err12 = { instancePath: instancePath + "/op", schemaPath: "#/properties/op/enum", keyword: "enum", params: { allowedValues: schema38.properties.op.enum }, message: "must be equal to one of the allowed values" };
+        vErrors === null ? vErrors = [err12] : vErrors.push(err12), errors++;
+      }
+    }
+    if (data.value !== void 0) {
+      let data5 = data.value;
+      if (!(typeof data5 == "number" && isFinite(data5)) && typeof data5 != "string" && typeof data5 != "boolean") {
+        let err13 = { instancePath: instancePath + "/value", schemaPath: "#/properties/value/type", keyword: "type", params: { type: schema38.properties.value.type }, message: "must be number,string,boolean" };
+        vErrors === null ? vErrors = [err13] : vErrors.push(err13), errors++;
+      }
+    }
+    if (data.not !== void 0 && typeof data.not != "boolean") {
+      let err14 = { instancePath: instancePath + "/not", schemaPath: "#/properties/not/type", keyword: "type", params: { type: "boolean" }, message: "must be boolean" };
+      vErrors === null ? vErrors = [err14] : vErrors.push(err14), errors++;
+    }
+  } else {
+    let err15 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+    vErrors === null ? vErrors = [err15] : vErrors.push(err15), errors++;
+  }
+  return validate26.errors = vErrors, errors === 0;
+}
+validate26.evaluated = { props: !0, dynamicProps: !1, dynamicItems: !1 };
+function validate25(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
+  let vErrors = null, errors = 0, evaluated0 = validate25.evaluated;
+  if (evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0), data && typeof data == "object" && !Array.isArray(data)) {
+    if (data.combine === void 0) {
+      let err0 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "combine" }, message: "must have required property 'combine'" };
+      vErrors === null ? vErrors = [err0] : vErrors.push(err0), errors++;
+    }
+    if (data.conditions === void 0) {
+      let err1 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "conditions" }, message: "must have required property 'conditions'" };
+      vErrors === null ? vErrors = [err1] : vErrors.push(err1), errors++;
+    }
+    if (data.minDurationS === void 0) {
+      let err2 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "minDurationS" }, message: "must have required property 'minDurationS'" };
+      vErrors === null ? vErrors = [err2] : vErrors.push(err2), errors++;
+    }
+    for (let key0 in data)
+      if (!(key0 === "combine" || key0 === "conditions" || key0 === "minDurationS")) {
+        let err3 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
+        vErrors === null ? vErrors = [err3] : vErrors.push(err3), errors++;
+      }
+    if (data.combine !== void 0) {
+      let data0 = data.combine;
+      if (!(data0 === "all" || data0 === "any")) {
+        let err4 = { instancePath: instancePath + "/combine", schemaPath: "#/properties/combine/enum", keyword: "enum", params: { allowedValues: schema37.properties.combine.enum }, message: "must be equal to one of the allowed values" };
+        vErrors === null ? vErrors = [err4] : vErrors.push(err4), errors++;
+      }
+    }
+    if (data.conditions !== void 0) {
+      let data1 = data.conditions;
+      if (Array.isArray(data1)) {
+        if (data1.length > 50) {
+          let err5 = { instancePath: instancePath + "/conditions", schemaPath: "#/properties/conditions/maxItems", keyword: "maxItems", params: { limit: 50 }, message: "must NOT have more than 50 items" };
+          vErrors === null ? vErrors = [err5] : vErrors.push(err5), errors++;
+        }
+        if (data1.length < 1) {
+          let err6 = { instancePath: instancePath + "/conditions", schemaPath: "#/properties/conditions/minItems", keyword: "minItems", params: { limit: 1 }, message: "must NOT have fewer than 1 items" };
+          vErrors === null ? vErrors = [err6] : vErrors.push(err6), errors++;
+        }
+        let len0 = data1.length;
+        for (let i0 = 0; i0 < len0; i0++)
+          validate26(data1[i0], { instancePath: instancePath + "/conditions/" + i0, parentData: data1, parentDataProperty: i0, rootData, dynamicAnchors }) || (vErrors = vErrors === null ? validate26.errors : vErrors.concat(validate26.errors), errors = vErrors.length);
+      } else {
+        let err7 = { instancePath: instancePath + "/conditions", schemaPath: "#/properties/conditions/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+        vErrors === null ? vErrors = [err7] : vErrors.push(err7), errors++;
+      }
+    }
+    if (data.minDurationS !== void 0) {
+      let data3 = data.minDurationS;
+      if (typeof data3 == "number" && isFinite(data3)) {
+        if (data3 > 31536e3 || isNaN(data3)) {
+          let err8 = { instancePath: instancePath + "/minDurationS", schemaPath: "#/$defs/minDurationS/maximum", keyword: "maximum", params: { comparison: "<=", limit: 31536e3 }, message: "must be <= 31536000" };
+          vErrors === null ? vErrors = [err8] : vErrors.push(err8), errors++;
+        }
+        if (data3 < 0 || isNaN(data3)) {
+          let err9 = { instancePath: instancePath + "/minDurationS", schemaPath: "#/$defs/minDurationS/minimum", keyword: "minimum", params: { comparison: ">=", limit: 0 }, message: "must be >= 0" };
+          vErrors === null ? vErrors = [err9] : vErrors.push(err9), errors++;
+        }
+      } else {
+        let err10 = { instancePath: instancePath + "/minDurationS", schemaPath: "#/$defs/minDurationS/type", keyword: "type", params: { type: "number" }, message: "must be number" };
+        vErrors === null ? vErrors = [err10] : vErrors.push(err10), errors++;
+      }
+    }
+  } else {
+    let err11 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+    vErrors === null ? vErrors = [err11] : vErrors.push(err11), errors++;
+  }
+  return validate25.errors = vErrors, errors === 0;
+}
+validate25.evaluated = { props: !0, dynamicProps: !1, dynamicItems: !1 };
+function validate29(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
+  let vErrors = null, errors = 0, evaluated0 = validate29.evaluated;
+  if (evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0), data && typeof data == "object" && !Array.isArray(data)) {
+    if (data.expression === void 0) {
+      let err0 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "expression" }, message: "must have required property 'expression'" };
+      vErrors === null ? vErrors = [err0] : vErrors.push(err0), errors++;
+    }
+    for (let key0 in data)
+      if (key0 !== "expression") {
+        let err1 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
+        vErrors === null ? vErrors = [err1] : vErrors.push(err1), errors++;
+      }
+    if (data.expression !== void 0) {
+      let data0 = data.expression;
+      if (typeof data0 == "string") {
+        if (func1(data0) > 500) {
+          let err2 = { instancePath: instancePath + "/expression", schemaPath: "#/$defs/expression/maxLength", keyword: "maxLength", params: { limit: 500 }, message: "must NOT have more than 500 characters" };
+          vErrors === null ? vErrors = [err2] : vErrors.push(err2), errors++;
+        }
+        if (func1(data0) < 1) {
+          let err3 = { instancePath: instancePath + "/expression", schemaPath: "#/$defs/expression/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
+          vErrors === null ? vErrors = [err3] : vErrors.push(err3), errors++;
+        }
+      } else {
+        let err4 = { instancePath: instancePath + "/expression", schemaPath: "#/$defs/expression/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+        vErrors === null ? vErrors = [err4] : vErrors.push(err4), errors++;
+      }
+    }
+  } else {
+    let err5 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+    vErrors === null ? vErrors = [err5] : vErrors.push(err5), errors++;
+  }
+  return validate29.errors = vErrors, errors === 0;
+}
+validate29.evaluated = { props: !0, dynamicProps: !1, dynamicItems: !1 };
+function validate31(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
+  let vErrors = null, errors = 0, evaluated0 = validate31.evaluated;
+  if (evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0), data && typeof data == "object" && !Array.isArray(data)) {
+    if (data.expression === void 0) {
+      let err0 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "expression" }, message: "must have required property 'expression'" };
+      vErrors === null ? vErrors = [err0] : vErrors.push(err0), errors++;
+    }
+    if (data.minDurationS === void 0) {
+      let err1 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "minDurationS" }, message: "must have required property 'minDurationS'" };
+      vErrors === null ? vErrors = [err1] : vErrors.push(err1), errors++;
+    }
+    for (let key0 in data)
+      if (!(key0 === "expression" || key0 === "minDurationS")) {
+        let err2 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
+        vErrors === null ? vErrors = [err2] : vErrors.push(err2), errors++;
+      }
+    if (data.expression !== void 0) {
+      let data0 = data.expression;
+      if (typeof data0 == "string") {
+        if (func1(data0) > 500) {
+          let err3 = { instancePath: instancePath + "/expression", schemaPath: "#/$defs/expression/maxLength", keyword: "maxLength", params: { limit: 500 }, message: "must NOT have more than 500 characters" };
+          vErrors === null ? vErrors = [err3] : vErrors.push(err3), errors++;
+        }
+        if (func1(data0) < 1) {
+          let err4 = { instancePath: instancePath + "/expression", schemaPath: "#/$defs/expression/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
+          vErrors === null ? vErrors = [err4] : vErrors.push(err4), errors++;
+        }
+      } else {
+        let err5 = { instancePath: instancePath + "/expression", schemaPath: "#/$defs/expression/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+        vErrors === null ? vErrors = [err5] : vErrors.push(err5), errors++;
+      }
+    }
+    if (data.minDurationS !== void 0) {
+      let data1 = data.minDurationS;
+      if (typeof data1 == "number" && isFinite(data1)) {
+        if (data1 > 31536e3 || isNaN(data1)) {
+          let err6 = { instancePath: instancePath + "/minDurationS", schemaPath: "#/$defs/minDurationS/maximum", keyword: "maximum", params: { comparison: "<=", limit: 31536e3 }, message: "must be <= 31536000" };
+          vErrors === null ? vErrors = [err6] : vErrors.push(err6), errors++;
+        }
+        if (data1 < 0 || isNaN(data1)) {
+          let err7 = { instancePath: instancePath + "/minDurationS", schemaPath: "#/$defs/minDurationS/minimum", keyword: "minimum", params: { comparison: ">=", limit: 0 }, message: "must be >= 0" };
+          vErrors === null ? vErrors = [err7] : vErrors.push(err7), errors++;
+        }
+      } else {
+        let err8 = { instancePath: instancePath + "/minDurationS", schemaPath: "#/$defs/minDurationS/type", keyword: "type", params: { type: "number" }, message: "must be number" };
+        vErrors === null ? vErrors = [err8] : vErrors.push(err8), errors++;
+      }
+    }
+  } else {
+    let err9 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+    vErrors === null ? vErrors = [err9] : vErrors.push(err9), errors++;
+  }
+  return validate31.errors = vErrors, errors === 0;
+}
+validate31.evaluated = { props: !0, dynamicProps: !1, dynamicItems: !1 };
+var pattern7 = new RegExp("^vessels\\.", "u"), pattern8 = new RegExp("^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$", "u"), formats0 = /^(?:urn:uuid:)?[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
+function validate34(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
+  let vErrors = null, errors = 0, evaluated0 = validate34.evaluated;
   evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0);
   let _errs0 = errors, valid0 = !1, passing0 = null, _errs1 = errors;
   if (data && typeof data == "object" && !Array.isArray(data)) {
@@ -166,7 +512,7 @@ function validate24(data, { instancePath = "", parentData, parentDataProperty, r
     }
     if (data.path !== void 0) {
       let data1 = data.path, _errs10 = errors, _errs11 = errors;
-      if (typeof data1 == "string" && !pattern6.test(data1)) {
+      if (typeof data1 == "string" && !pattern7.test(data1)) {
         let err7 = {};
         vErrors === null ? vErrors = [err7] : vErrors.push(err7), errors++;
       }
@@ -185,7 +531,7 @@ function validate24(data, { instancePath = "", parentData, parentDataProperty, r
           let err10 = { instancePath: instancePath + "/path", schemaPath: "common.schema.json#/$defs/path/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
           vErrors === null ? vErrors = [err10] : vErrors.push(err10), errors++;
         }
-        if (!pattern7.test(data1)) {
+        if (!pattern8.test(data1)) {
           let err11 = { instancePath: instancePath + "/path", schemaPath: "common.schema.json#/$defs/path/pattern", keyword: "pattern", params: { pattern: "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$" }, message: 'must match pattern "^[A-Za-z0-9_-]+(\\.[A-Za-z0-9_-]+)*$"' };
           vErrors === null ? vErrors = [err11] : vErrors.push(err11), errors++;
         }
@@ -273,9 +619,9 @@ function validate24(data, { instancePath = "", parentData, parentDataProperty, r
     let err26 = { instancePath, schemaPath: "#/oneOf", keyword: "oneOf", params: { passingSchemas: passing0 }, message: "must match exactly one schema in oneOf" };
     vErrors === null ? vErrors = [err26] : vErrors.push(err26), errors++;
   }
-  return validate24.errors = vErrors, evaluated0.props = props0, errors === 0;
+  return validate34.errors = vErrors, evaluated0.props = props0, errors === 0;
 }
-validate24.evaluated = { dynamicProps: !0, dynamicItems: !1 };
+validate34.evaluated = { dynamicProps: !0, dynamicItems: !1 };
 function validate20(data, { instancePath = "", parentData, parentDataProperty, rootData = data, dynamicAnchors = {} } = {}) {
   let vErrors = null, errors = 0, evaluated0 = validate20.evaluated;
   evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0);
@@ -306,83 +652,7 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
           vErrors === null ? vErrors = [err3] : vErrors.push(err3), errors++;
         }
       }
-      if (data.output !== void 0 && (validate21(data.output, { instancePath: instancePath + "/output", parentData: data, parentDataProperty: "output", rootData, dynamicAnchors }) || (vErrors = vErrors === null ? validate21.errors : vErrors.concat(validate21.errors), errors = vErrors.length)), data.params !== void 0) {
-        let data3 = data.params;
-        if (data3 && typeof data3 == "object" && !Array.isArray(data3)) {
-          if (data3.thresholds === void 0) {
-            let err4 = { instancePath: instancePath + "/params", schemaPath: "#/$defs/statesParams/required", keyword: "required", params: { missingProperty: "thresholds" }, message: "must have required property 'thresholds'" };
-            vErrors === null ? vErrors = [err4] : vErrors.push(err4), errors++;
-          }
-          if (data3.hysteresis === void 0) {
-            let err5 = { instancePath: instancePath + "/params", schemaPath: "#/$defs/statesParams/required", keyword: "required", params: { missingProperty: "hysteresis" }, message: "must have required property 'hysteresis'" };
-            vErrors === null ? vErrors = [err5] : vErrors.push(err5), errors++;
-          }
-          if (data3.minDurationS === void 0) {
-            let err6 = { instancePath: instancePath + "/params", schemaPath: "#/$defs/statesParams/required", keyword: "required", params: { missingProperty: "minDurationS" }, message: "must have required property 'minDurationS'" };
-            vErrors === null ? vErrors = [err6] : vErrors.push(err6), errors++;
-          }
-          for (let key0 in data3)
-            if (!(key0 === "thresholds" || key0 === "hysteresis" || key0 === "minDurationS")) {
-              let err7 = { instancePath: instancePath + "/params", schemaPath: "#/$defs/statesParams/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
-              vErrors === null ? vErrors = [err7] : vErrors.push(err7), errors++;
-            }
-          if (data3.thresholds !== void 0) {
-            let data4 = data3.thresholds;
-            if (Array.isArray(data4)) {
-              if (data4.length > 49) {
-                let err8 = { instancePath: instancePath + "/params/thresholds", schemaPath: "#/$defs/statesParams/properties/thresholds/maxItems", keyword: "maxItems", params: { limit: 49 }, message: "must NOT have more than 49 items" };
-                vErrors === null ? vErrors = [err8] : vErrors.push(err8), errors++;
-              }
-              if (data4.length < 1) {
-                let err9 = { instancePath: instancePath + "/params/thresholds", schemaPath: "#/$defs/statesParams/properties/thresholds/minItems", keyword: "minItems", params: { limit: 1 }, message: "must NOT have fewer than 1 items" };
-                vErrors === null ? vErrors = [err9] : vErrors.push(err9), errors++;
-              }
-              let len0 = data4.length;
-              for (let i0 = 0; i0 < len0; i0++) {
-                let data5 = data4[i0];
-                if (!(typeof data5 == "number" && isFinite(data5))) {
-                  let err10 = { instancePath: instancePath + "/params/thresholds/" + i0, schemaPath: "#/$defs/statesParams/properties/thresholds/items/type", keyword: "type", params: { type: "number" }, message: "must be number" };
-                  vErrors === null ? vErrors = [err10] : vErrors.push(err10), errors++;
-                }
-              }
-            } else {
-              let err11 = { instancePath: instancePath + "/params/thresholds", schemaPath: "#/$defs/statesParams/properties/thresholds/type", keyword: "type", params: { type: "array" }, message: "must be array" };
-              vErrors === null ? vErrors = [err11] : vErrors.push(err11), errors++;
-            }
-          }
-          if (data3.hysteresis !== void 0) {
-            let data6 = data3.hysteresis;
-            if (typeof data6 == "number" && isFinite(data6)) {
-              if (data6 < 0 || isNaN(data6)) {
-                let err12 = { instancePath: instancePath + "/params/hysteresis", schemaPath: "#/$defs/statesParams/properties/hysteresis/minimum", keyword: "minimum", params: { comparison: ">=", limit: 0 }, message: "must be >= 0" };
-                vErrors === null ? vErrors = [err12] : vErrors.push(err12), errors++;
-              }
-            } else {
-              let err13 = { instancePath: instancePath + "/params/hysteresis", schemaPath: "#/$defs/statesParams/properties/hysteresis/type", keyword: "type", params: { type: "number" }, message: "must be number" };
-              vErrors === null ? vErrors = [err13] : vErrors.push(err13), errors++;
-            }
-          }
-          if (data3.minDurationS !== void 0) {
-            let data7 = data3.minDurationS;
-            if (typeof data7 == "number" && isFinite(data7)) {
-              if (data7 > 31536e3 || isNaN(data7)) {
-                let err14 = { instancePath: instancePath + "/params/minDurationS", schemaPath: "#/$defs/statesParams/properties/minDurationS/maximum", keyword: "maximum", params: { comparison: "<=", limit: 31536e3 }, message: "must be <= 31536000" };
-                vErrors === null ? vErrors = [err14] : vErrors.push(err14), errors++;
-              }
-              if (data7 < 0 || isNaN(data7)) {
-                let err15 = { instancePath: instancePath + "/params/minDurationS", schemaPath: "#/$defs/statesParams/properties/minDurationS/minimum", keyword: "minimum", params: { comparison: ">=", limit: 0 }, message: "must be >= 0" };
-                vErrors === null ? vErrors = [err15] : vErrors.push(err15), errors++;
-              }
-            } else {
-              let err16 = { instancePath: instancePath + "/params/minDurationS", schemaPath: "#/$defs/statesParams/properties/minDurationS/type", keyword: "type", params: { type: "number" }, message: "must be number" };
-              vErrors === null ? vErrors = [err16] : vErrors.push(err16), errors++;
-            }
-          }
-        } else {
-          let err17 = { instancePath: instancePath + "/params", schemaPath: "#/$defs/statesParams/type", keyword: "type", params: { type: "object" }, message: "must be object" };
-          vErrors === null ? vErrors = [err17] : vErrors.push(err17), errors++;
-        }
-      }
+      data.output !== void 0 && (validate21(data.output, { instancePath: instancePath + "/output", parentData: data, parentDataProperty: "output", rootData, dynamicAnchors }) || (vErrors = vErrors === null ? validate21.errors : vErrors.concat(validate21.errors), errors = vErrors.length)), data.params !== void 0 && (validate23(data.params, { instancePath: instancePath + "/params", parentData: data, parentDataProperty: "params", rootData, dynamicAnchors }) || (vErrors = vErrors === null ? validate23.errors : vErrors.concat(validate23.errors), errors = vErrors.length));
     }
     var _valid0 = _errs5 === errors;
     if (valid1 = _valid0, valid1) {
@@ -391,116 +661,536 @@ function validate20(data, { instancePath = "", parentData, parentDataProperty, r
     }
   }
   if (!valid1) {
-    let err18 = { instancePath, schemaPath: "#/allOf/0/if", keyword: "if", params: { failingKeyword: "then" }, message: 'must match "then" schema' };
-    vErrors === null ? vErrors = [err18] : vErrors.push(err18), errors++;
+    let err4 = { instancePath, schemaPath: "#/allOf/0/if", keyword: "if", params: { failingKeyword: "then" }, message: 'must match "then" schema' };
+    vErrors === null ? vErrors = [err4] : vErrors.push(err4), errors++;
   }
+  let _errs11 = errors, valid4 = !0, _errs12 = errors;
   if (data && typeof data == "object" && !Array.isArray(data)) {
-    if (data.id === void 0) {
-      let err19 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "id" }, message: "must have required property 'id'" };
-      vErrors === null ? vErrors = [err19] : vErrors.push(err19), errors++;
+    let missing1;
+    if (data.kind === void 0 && (missing1 = "kind")) {
+      let err5 = {};
+      vErrors === null ? vErrors = [err5] : vErrors.push(err5), errors++;
+    } else if (data.kind !== void 0 && data.kind !== "logic") {
+      let err6 = {};
+      vErrors === null ? vErrors = [err6] : vErrors.push(err6), errors++;
     }
-    if (data.name === void 0) {
-      let err20 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "name" }, message: "must have required property 'name'" };
-      vErrors === null ? vErrors = [err20] : vErrors.push(err20), errors++;
-    }
-    if (data.kind === void 0) {
-      let err21 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "kind" }, message: "must have required property 'kind'" };
-      vErrors === null ? vErrors = [err21] : vErrors.push(err21), errors++;
-    }
-    if (data.inputs === void 0) {
-      let err22 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "inputs" }, message: "must have required property 'inputs'" };
-      vErrors === null ? vErrors = [err22] : vErrors.push(err22), errors++;
-    }
-    if (data.output === void 0) {
-      let err23 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "output" }, message: "must have required property 'output'" };
-      vErrors === null ? vErrors = [err23] : vErrors.push(err23), errors++;
-    }
-    if (data.params === void 0) {
-      let err24 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "params" }, message: "must have required property 'params'" };
-      vErrors === null ? vErrors = [err24] : vErrors.push(err24), errors++;
-    }
-    for (let key1 in data)
-      if (!(key1 === "id" || key1 === "name" || key1 === "kind" || key1 === "inputs" || key1 === "output" || key1 === "params")) {
-        let err25 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key1 }, message: "must NOT have additional properties" };
-        vErrors === null ? vErrors = [err25] : vErrors.push(err25), errors++;
+  }
+  var _valid1 = _errs12 === errors;
+  if (errors = _errs11, vErrors !== null && (_errs11 ? vErrors.length = _errs11 : vErrors = null), _valid1) {
+    let _errs14 = errors;
+    if (data && typeof data == "object" && !Array.isArray(data)) {
+      if (data.output !== void 0) {
+        let data5 = data.output;
+        if (data5 && typeof data5 == "object" && !Array.isArray(data5)) {
+          if (data5.type === void 0) {
+            let err7 = { instancePath: instancePath + "/output", schemaPath: "#/$defs/booleanOutput/required", keyword: "required", params: { missingProperty: "type" }, message: "must have required property 'type'" };
+            vErrors === null ? vErrors = [err7] : vErrors.push(err7), errors++;
+          }
+          for (let key0 in data5)
+            if (key0 !== "type") {
+              let err8 = { instancePath: instancePath + "/output", schemaPath: "#/$defs/booleanOutput/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key0 }, message: "must NOT have additional properties" };
+              vErrors === null ? vErrors = [err8] : vErrors.push(err8), errors++;
+            }
+          if (data5.type !== void 0 && data5.type !== "boolean") {
+            let err9 = { instancePath: instancePath + "/output/type", schemaPath: "#/$defs/booleanOutput/properties/type/const", keyword: "const", params: { allowedValue: "boolean" }, message: "must be equal to constant" };
+            vErrors === null ? vErrors = [err9] : vErrors.push(err9), errors++;
+          }
+        } else {
+          let err10 = { instancePath: instancePath + "/output", schemaPath: "#/$defs/booleanOutput/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+          vErrors === null ? vErrors = [err10] : vErrors.push(err10), errors++;
+        }
       }
-    if (data.id !== void 0) {
-      let data8 = data.id;
-      if (typeof data8 == "string") {
-        if (!formats0.test(data8)) {
-          let err26 = { instancePath: instancePath + "/id", schemaPath: "common.schema.json#/$defs/uuid/format", keyword: "format", params: { format: "uuid" }, message: 'must match format "uuid"' };
+      data.params !== void 0 && (validate25(data.params, { instancePath: instancePath + "/params", parentData: data, parentDataProperty: "params", rootData, dynamicAnchors }) || (vErrors = vErrors === null ? validate25.errors : vErrors.concat(validate25.errors), errors = vErrors.length));
+    }
+    var _valid1 = _errs14 === errors;
+    if (valid4 = _valid1, valid4) {
+      var props1 = {};
+      props1.output = !0, props1.params = !0, props1.kind = !0;
+    }
+  }
+  if (!valid4) {
+    let err11 = { instancePath, schemaPath: "#/allOf/1/if", keyword: "if", params: { failingKeyword: "then" }, message: 'must match "then" schema' };
+    vErrors === null ? vErrors = [err11] : vErrors.push(err11), errors++;
+  }
+  props0 !== !0 && props1 !== void 0 && (props1 === !0 ? props0 = !0 : (props0 = props0 || {}, Object.assign(props0, props1)));
+  let _errs22 = errors, valid9 = !0, _errs23 = errors;
+  if (data && typeof data == "object" && !Array.isArray(data)) {
+    let missing2;
+    if (data.kind === void 0 && (missing2 = "kind")) {
+      let err12 = {};
+      vErrors === null ? vErrors = [err12] : vErrors.push(err12), errors++;
+    } else if (data.kind !== void 0) {
+      let data8 = data.kind;
+      if (!(data8 === "sum" || data8 === "difference")) {
+        let err13 = {};
+        vErrors === null ? vErrors = [err13] : vErrors.push(err13), errors++;
+      }
+    }
+  }
+  var _valid2 = _errs23 === errors;
+  if (errors = _errs22, vErrors !== null && (_errs22 ? vErrors.length = _errs22 : vErrors = null), _valid2) {
+    let _errs25 = errors;
+    if (data && typeof data == "object" && !Array.isArray(data)) {
+      if (data.output !== void 0) {
+        let data9 = data.output;
+        if (data9 && typeof data9 == "object" && !Array.isArray(data9)) {
+          if (data9.type === void 0) {
+            let err14 = { instancePath: instancePath + "/output", schemaPath: "#/$defs/numberOutput/required", keyword: "required", params: { missingProperty: "type" }, message: "must have required property 'type'" };
+            vErrors === null ? vErrors = [err14] : vErrors.push(err14), errors++;
+          }
+          if (data9.unit === void 0) {
+            let err15 = { instancePath: instancePath + "/output", schemaPath: "#/$defs/numberOutput/required", keyword: "required", params: { missingProperty: "unit" }, message: "must have required property 'unit'" };
+            vErrors === null ? vErrors = [err15] : vErrors.push(err15), errors++;
+          }
+          for (let key1 in data9)
+            if (!(key1 === "type" || key1 === "unit")) {
+              let err16 = { instancePath: instancePath + "/output", schemaPath: "#/$defs/numberOutput/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key1 }, message: "must NOT have additional properties" };
+              vErrors === null ? vErrors = [err16] : vErrors.push(err16), errors++;
+            }
+          if (data9.type !== void 0 && data9.type !== "number") {
+            let err17 = { instancePath: instancePath + "/output/type", schemaPath: "#/$defs/numberOutput/properties/type/const", keyword: "const", params: { allowedValue: "number" }, message: "must be equal to constant" };
+            vErrors === null ? vErrors = [err17] : vErrors.push(err17), errors++;
+          }
+          if (data9.unit !== void 0) {
+            let data11 = data9.unit;
+            if (typeof data11 == "string") {
+              if (func1(data11) > 32) {
+                let err18 = { instancePath: instancePath + "/output/unit", schemaPath: "#/$defs/numberOutput/properties/unit/maxLength", keyword: "maxLength", params: { limit: 32 }, message: "must NOT have more than 32 characters" };
+                vErrors === null ? vErrors = [err18] : vErrors.push(err18), errors++;
+              }
+            } else {
+              let err19 = { instancePath: instancePath + "/output/unit", schemaPath: "#/$defs/numberOutput/properties/unit/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+              vErrors === null ? vErrors = [err19] : vErrors.push(err19), errors++;
+            }
+          }
+        } else {
+          let err20 = { instancePath: instancePath + "/output", schemaPath: "#/$defs/numberOutput/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+          vErrors === null ? vErrors = [err20] : vErrors.push(err20), errors++;
+        }
+      }
+      if (data.params !== void 0) {
+        let data12 = data.params;
+        if (data12 && typeof data12 == "object" && !Array.isArray(data12))
+          for (let key2 in data12) {
+            let err21 = { instancePath: instancePath + "/params", schemaPath: "#/$defs/noParams/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key2 }, message: "must NOT have additional properties" };
+            vErrors === null ? vErrors = [err21] : vErrors.push(err21), errors++;
+          }
+        else {
+          let err22 = { instancePath: instancePath + "/params", schemaPath: "#/$defs/noParams/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+          vErrors === null ? vErrors = [err22] : vErrors.push(err22), errors++;
+        }
+      }
+    }
+    var _valid2 = _errs25 === errors;
+    if (valid9 = _valid2, valid9) {
+      var props2 = {};
+      props2.output = !0, props2.params = !0, props2.kind = !0;
+    }
+  }
+  if (!valid9) {
+    let err23 = { instancePath, schemaPath: "#/allOf/2/if", keyword: "if", params: { failingKeyword: "then" }, message: 'must match "then" schema' };
+    vErrors === null ? vErrors = [err23] : vErrors.push(err23), errors++;
+  }
+  props0 !== !0 && props2 !== void 0 && (props2 === !0 ? props0 = !0 : (props0 = props0 || {}, Object.assign(props0, props2)));
+  let _errs38 = errors, valid15 = !0, _errs39 = errors;
+  if (data && typeof data == "object" && !Array.isArray(data)) {
+    let missing3;
+    if (data.kind === void 0 && (missing3 = "kind")) {
+      let err24 = {};
+      vErrors === null ? vErrors = [err24] : vErrors.push(err24), errors++;
+    } else if (data.kind !== void 0 && data.kind !== "sum") {
+      let err25 = {};
+      vErrors === null ? vErrors = [err25] : vErrors.push(err25), errors++;
+    }
+  }
+  var _valid3 = _errs39 === errors;
+  if (errors = _errs38, vErrors !== null && (_errs38 ? vErrors.length = _errs38 : vErrors = null), _valid3) {
+    let _errs41 = errors;
+    if (data && typeof data == "object" && !Array.isArray(data) && data.inputs !== void 0) {
+      let data14 = data.inputs;
+      if (Array.isArray(data14)) {
+        if (data14.length > 20) {
+          let err26 = { instancePath: instancePath + "/inputs", schemaPath: "#/allOf/3/then/properties/inputs/maxItems", keyword: "maxItems", params: { limit: 20 }, message: "must NOT have more than 20 items" };
           vErrors === null ? vErrors = [err26] : vErrors.push(err26), errors++;
         }
-      } else {
-        let err27 = { instancePath: instancePath + "/id", schemaPath: "common.schema.json#/$defs/uuid/type", keyword: "type", params: { type: "string" }, message: "must be string" };
-        vErrors === null ? vErrors = [err27] : vErrors.push(err27), errors++;
-      }
-    }
-    if (data.name !== void 0) {
-      let data9 = data.name;
-      if (typeof data9 == "string") {
-        if (func1(data9) > 200) {
-          let err28 = { instancePath: instancePath + "/name", schemaPath: "#/properties/name/maxLength", keyword: "maxLength", params: { limit: 200 }, message: "must NOT have more than 200 characters" };
-          vErrors === null ? vErrors = [err28] : vErrors.push(err28), errors++;
-        }
-        if (func1(data9) < 1) {
-          let err29 = { instancePath: instancePath + "/name", schemaPath: "#/properties/name/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
-          vErrors === null ? vErrors = [err29] : vErrors.push(err29), errors++;
+        if (data14.length < 2) {
+          let err27 = { instancePath: instancePath + "/inputs", schemaPath: "#/allOf/3/then/properties/inputs/minItems", keyword: "minItems", params: { limit: 2 }, message: "must NOT have fewer than 2 items" };
+          vErrors === null ? vErrors = [err27] : vErrors.push(err27), errors++;
         }
       } else {
-        let err30 = { instancePath: instancePath + "/name", schemaPath: "#/properties/name/type", keyword: "type", params: { type: "string" }, message: "must be string" };
-        vErrors === null ? vErrors = [err30] : vErrors.push(err30), errors++;
+        let err28 = { instancePath: instancePath + "/inputs", schemaPath: "#/allOf/3/then/properties/inputs/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+        vErrors === null ? vErrors = [err28] : vErrors.push(err28), errors++;
       }
     }
-    if (data.kind !== void 0 && data.kind !== "states") {
-      let err31 = { instancePath: instancePath + "/kind", schemaPath: "#/properties/kind/enum", keyword: "enum", params: { allowedValues: schema31.properties.kind.enum }, message: "must be equal to one of the allowed values" };
+    var _valid3 = _errs41 === errors;
+    if (valid15 = _valid3, valid15) {
+      var props3 = {};
+      props3.inputs = !0, props3.kind = !0;
+    }
+  }
+  if (!valid15) {
+    let err29 = { instancePath, schemaPath: "#/allOf/3/if", keyword: "if", params: { failingKeyword: "then" }, message: 'must match "then" schema' };
+    vErrors === null ? vErrors = [err29] : vErrors.push(err29), errors++;
+  }
+  props0 !== !0 && props3 !== void 0 && (props3 === !0 ? props0 = !0 : (props0 = props0 || {}, Object.assign(props0, props3)));
+  let _errs45 = errors, valid18 = !0, _errs46 = errors;
+  if (data && typeof data == "object" && !Array.isArray(data)) {
+    let missing4;
+    if (data.kind === void 0 && (missing4 = "kind")) {
+      let err30 = {};
+      vErrors === null ? vErrors = [err30] : vErrors.push(err30), errors++;
+    } else if (data.kind !== void 0 && data.kind !== "difference") {
+      let err31 = {};
       vErrors === null ? vErrors = [err31] : vErrors.push(err31), errors++;
     }
-    if (data.inputs !== void 0) {
-      let data11 = data.inputs;
-      if (Array.isArray(data11)) {
-        if (data11.length > 50) {
-          let err32 = { instancePath: instancePath + "/inputs", schemaPath: "#/properties/inputs/maxItems", keyword: "maxItems", params: { limit: 50 }, message: "must NOT have more than 50 items" };
+  }
+  var _valid4 = _errs46 === errors;
+  if (errors = _errs45, vErrors !== null && (_errs45 ? vErrors.length = _errs45 : vErrors = null), _valid4) {
+    let _errs48 = errors;
+    if (data && typeof data == "object" && !Array.isArray(data) && data.inputs !== void 0) {
+      let data16 = data.inputs;
+      if (Array.isArray(data16)) {
+        if (data16.length > 2) {
+          let err32 = { instancePath: instancePath + "/inputs", schemaPath: "#/allOf/4/then/properties/inputs/maxItems", keyword: "maxItems", params: { limit: 2 }, message: "must NOT have more than 2 items" };
           vErrors === null ? vErrors = [err32] : vErrors.push(err32), errors++;
         }
-        if (data11.length < 1) {
-          let err33 = { instancePath: instancePath + "/inputs", schemaPath: "#/properties/inputs/minItems", keyword: "minItems", params: { limit: 1 }, message: "must NOT have fewer than 1 items" };
+        if (data16.length < 2) {
+          let err33 = { instancePath: instancePath + "/inputs", schemaPath: "#/allOf/4/then/properties/inputs/minItems", keyword: "minItems", params: { limit: 2 }, message: "must NOT have fewer than 2 items" };
           vErrors === null ? vErrors = [err33] : vErrors.push(err33), errors++;
         }
-        let len1 = data11.length;
-        for (let i1 = 0; i1 < len1; i1++)
-          validate24(data11[i1], { instancePath: instancePath + "/inputs/" + i1, parentData: data11, parentDataProperty: i1, rootData, dynamicAnchors }) || (vErrors = vErrors === null ? validate24.errors : vErrors.concat(validate24.errors), errors = vErrors.length);
       } else {
-        let err34 = { instancePath: instancePath + "/inputs", schemaPath: "#/properties/inputs/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+        let err34 = { instancePath: instancePath + "/inputs", schemaPath: "#/allOf/4/then/properties/inputs/type", keyword: "type", params: { type: "array" }, message: "must be array" };
         vErrors === null ? vErrors = [err34] : vErrors.push(err34), errors++;
       }
     }
-    if (data.output !== void 0) {
-      let data13 = data.output;
-      if (data13 && typeof data13 == "object" && !Array.isArray(data13)) {
-        if (data13.type === void 0) {
-          let err35 = { instancePath: instancePath + "/output", schemaPath: "#/properties/output/required", keyword: "required", params: { missingProperty: "type" }, message: "must have required property 'type'" };
-          vErrors === null ? vErrors = [err35] : vErrors.push(err35), errors++;
-        }
-        if (data13.type !== void 0 && typeof data13.type != "string") {
-          let err36 = { instancePath: instancePath + "/output/type", schemaPath: "#/properties/output/properties/type/type", keyword: "type", params: { type: "string" }, message: "must be string" };
-          vErrors === null ? vErrors = [err36] : vErrors.push(err36), errors++;
+    var _valid4 = _errs48 === errors;
+    if (valid18 = _valid4, valid18) {
+      var props4 = {};
+      props4.inputs = !0, props4.kind = !0;
+    }
+  }
+  if (!valid18) {
+    let err35 = { instancePath, schemaPath: "#/allOf/4/if", keyword: "if", params: { failingKeyword: "then" }, message: 'must match "then" schema' };
+    vErrors === null ? vErrors = [err35] : vErrors.push(err35), errors++;
+  }
+  props0 !== !0 && props4 !== void 0 && (props4 === !0 ? props0 = !0 : (props0 = props0 || {}, Object.assign(props0, props4)));
+  let _errs52 = errors, valid21 = !0, _errs53 = errors;
+  if (data && typeof data == "object" && !Array.isArray(data)) {
+    let missing5;
+    if (data.kind === void 0 && (missing5 = "kind")) {
+      let err36 = {};
+      vErrors === null ? vErrors = [err36] : vErrors.push(err36), errors++;
+    } else if (data.kind !== void 0 && data.kind !== "expression") {
+      let err37 = {};
+      vErrors === null ? vErrors = [err37] : vErrors.push(err37), errors++;
+    }
+  }
+  var _valid5 = _errs53 === errors;
+  if (errors = _errs52, vErrors !== null && (_errs52 ? vErrors.length = _errs52 : vErrors = null), _valid5) {
+    let _errs55 = errors;
+    if (data && typeof data == "object" && !Array.isArray(data) && data.output !== void 0) {
+      let data18 = data.output;
+      if (data18 && typeof data18 == "object" && !Array.isArray(data18)) {
+        if (data18.type !== void 0) {
+          let data19 = data18.type;
+          if (!(data19 === "number" || data19 === "boolean")) {
+            let err38 = { instancePath: instancePath + "/output/type", schemaPath: "#/allOf/5/then/properties/output/properties/type/enum", keyword: "enum", params: { allowedValues: schema31.allOf[5].then.properties.output.properties.type.enum }, message: "must be equal to one of the allowed values" };
+            vErrors === null ? vErrors = [err38] : vErrors.push(err38), errors++;
+          }
         }
       } else {
-        let err37 = { instancePath: instancePath + "/output", schemaPath: "#/properties/output/type", keyword: "type", params: { type: "object" }, message: "must be object" };
-        vErrors === null ? vErrors = [err37] : vErrors.push(err37), errors++;
+        let err39 = { instancePath: instancePath + "/output", schemaPath: "#/allOf/5/then/properties/output/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+        vErrors === null ? vErrors = [err39] : vErrors.push(err39), errors++;
+      }
+    }
+    var _valid5 = _errs55 === errors;
+    if (valid21 = _valid5, valid21) {
+      var props5 = {};
+      props5.output = !0, props5.kind = !0;
+    }
+  }
+  if (!valid21) {
+    let err40 = { instancePath, schemaPath: "#/allOf/5/if", keyword: "if", params: { failingKeyword: "then" }, message: 'must match "then" schema' };
+    vErrors === null ? vErrors = [err40] : vErrors.push(err40), errors++;
+  }
+  props0 !== !0 && props5 !== void 0 && (props5 === !0 ? props0 = !0 : (props0 = props0 || {}, Object.assign(props0, props5)));
+  let _errs60 = errors, valid25 = !0, _errs61 = errors;
+  if (data && typeof data == "object" && !Array.isArray(data)) {
+    let missing6;
+    if (data.kind === void 0 && (missing6 = "kind") || data.output === void 0 && (missing6 = "output")) {
+      let err41 = {};
+      vErrors === null ? vErrors = [err41] : vErrors.push(err41), errors++;
+    } else {
+      if (data.kind !== void 0) {
+        let _errs62 = errors;
+        if (data.kind !== "expression") {
+          let err42 = {};
+          vErrors === null ? vErrors = [err42] : vErrors.push(err42), errors++;
+        }
+        var valid26 = _errs62 === errors;
+      } else
+        var valid26 = !0;
+      if (valid26)
+        if (data.output !== void 0) {
+          let data21 = data.output, _errs63 = errors;
+          if (errors === _errs63)
+            if (data21 && typeof data21 == "object" && !Array.isArray(data21)) {
+              let missing7;
+              if (data21.type === void 0 && (missing7 = "type")) {
+                let err43 = {};
+                vErrors === null ? vErrors = [err43] : vErrors.push(err43), errors++;
+              } else if (data21.type !== void 0 && data21.type !== "number") {
+                let err44 = {};
+                vErrors === null ? vErrors = [err44] : vErrors.push(err44), errors++;
+              }
+            } else {
+              let err45 = {};
+              vErrors === null ? vErrors = [err45] : vErrors.push(err45), errors++;
+            }
+          var valid26 = _errs63 === errors;
+        } else
+          var valid26 = !0;
+    }
+  }
+  var _valid6 = _errs61 === errors;
+  if (errors = _errs60, vErrors !== null && (_errs60 ? vErrors.length = _errs60 : vErrors = null), _valid6) {
+    let _errs66 = errors;
+    if (data && typeof data == "object" && !Array.isArray(data)) {
+      if (data.output !== void 0) {
+        let data23 = data.output;
+        if (data23 && typeof data23 == "object" && !Array.isArray(data23)) {
+          if (data23.type === void 0) {
+            let err46 = { instancePath: instancePath + "/output", schemaPath: "#/$defs/numberOutput/required", keyword: "required", params: { missingProperty: "type" }, message: "must have required property 'type'" };
+            vErrors === null ? vErrors = [err46] : vErrors.push(err46), errors++;
+          }
+          if (data23.unit === void 0) {
+            let err47 = { instancePath: instancePath + "/output", schemaPath: "#/$defs/numberOutput/required", keyword: "required", params: { missingProperty: "unit" }, message: "must have required property 'unit'" };
+            vErrors === null ? vErrors = [err47] : vErrors.push(err47), errors++;
+          }
+          for (let key3 in data23)
+            if (!(key3 === "type" || key3 === "unit")) {
+              let err48 = { instancePath: instancePath + "/output", schemaPath: "#/$defs/numberOutput/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key3 }, message: "must NOT have additional properties" };
+              vErrors === null ? vErrors = [err48] : vErrors.push(err48), errors++;
+            }
+          if (data23.type !== void 0 && data23.type !== "number") {
+            let err49 = { instancePath: instancePath + "/output/type", schemaPath: "#/$defs/numberOutput/properties/type/const", keyword: "const", params: { allowedValue: "number" }, message: "must be equal to constant" };
+            vErrors === null ? vErrors = [err49] : vErrors.push(err49), errors++;
+          }
+          if (data23.unit !== void 0) {
+            let data25 = data23.unit;
+            if (typeof data25 == "string") {
+              if (func1(data25) > 32) {
+                let err50 = { instancePath: instancePath + "/output/unit", schemaPath: "#/$defs/numberOutput/properties/unit/maxLength", keyword: "maxLength", params: { limit: 32 }, message: "must NOT have more than 32 characters" };
+                vErrors === null ? vErrors = [err50] : vErrors.push(err50), errors++;
+              }
+            } else {
+              let err51 = { instancePath: instancePath + "/output/unit", schemaPath: "#/$defs/numberOutput/properties/unit/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+              vErrors === null ? vErrors = [err51] : vErrors.push(err51), errors++;
+            }
+          }
+        } else {
+          let err52 = { instancePath: instancePath + "/output", schemaPath: "#/$defs/numberOutput/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+          vErrors === null ? vErrors = [err52] : vErrors.push(err52), errors++;
+        }
+      }
+      data.params !== void 0 && (validate29(data.params, { instancePath: instancePath + "/params", parentData: data, parentDataProperty: "params", rootData, dynamicAnchors }) || (vErrors = vErrors === null ? validate29.errors : vErrors.concat(validate29.errors), errors = vErrors.length));
+    }
+    var _valid6 = _errs66 === errors;
+    if (valid25 = _valid6, valid25) {
+      var props6 = {};
+      props6.output = !0, props6.params = !0, props6.kind = !0;
+    }
+  }
+  if (!valid25) {
+    let err53 = { instancePath, schemaPath: "#/allOf/6/if", keyword: "if", params: { failingKeyword: "then" }, message: 'must match "then" schema' };
+    vErrors === null ? vErrors = [err53] : vErrors.push(err53), errors++;
+  }
+  props0 !== !0 && props6 !== void 0 && (props6 === !0 ? props0 = !0 : (props0 = props0 || {}, Object.assign(props0, props6)));
+  let _errs76 = errors, valid31 = !0, _errs77 = errors;
+  if (data && typeof data == "object" && !Array.isArray(data)) {
+    let missing8;
+    if (data.kind === void 0 && (missing8 = "kind") || data.output === void 0 && (missing8 = "output")) {
+      let err54 = {};
+      vErrors === null ? vErrors = [err54] : vErrors.push(err54), errors++;
+    } else {
+      if (data.kind !== void 0) {
+        let _errs78 = errors;
+        if (data.kind !== "expression") {
+          let err55 = {};
+          vErrors === null ? vErrors = [err55] : vErrors.push(err55), errors++;
+        }
+        var valid32 = _errs78 === errors;
+      } else
+        var valid32 = !0;
+      if (valid32)
+        if (data.output !== void 0) {
+          let data28 = data.output, _errs79 = errors;
+          if (errors === _errs79)
+            if (data28 && typeof data28 == "object" && !Array.isArray(data28)) {
+              let missing9;
+              if (data28.type === void 0 && (missing9 = "type")) {
+                let err56 = {};
+                vErrors === null ? vErrors = [err56] : vErrors.push(err56), errors++;
+              } else if (data28.type !== void 0 && data28.type !== "boolean") {
+                let err57 = {};
+                vErrors === null ? vErrors = [err57] : vErrors.push(err57), errors++;
+              }
+            } else {
+              let err58 = {};
+              vErrors === null ? vErrors = [err58] : vErrors.push(err58), errors++;
+            }
+          var valid32 = _errs79 === errors;
+        } else
+          var valid32 = !0;
+    }
+  }
+  var _valid7 = _errs77 === errors;
+  if (errors = _errs76, vErrors !== null && (_errs76 ? vErrors.length = _errs76 : vErrors = null), _valid7) {
+    let _errs82 = errors;
+    if (data && typeof data == "object" && !Array.isArray(data)) {
+      if (data.output !== void 0) {
+        let data30 = data.output;
+        if (data30 && typeof data30 == "object" && !Array.isArray(data30)) {
+          if (data30.type === void 0) {
+            let err59 = { instancePath: instancePath + "/output", schemaPath: "#/$defs/booleanOutput/required", keyword: "required", params: { missingProperty: "type" }, message: "must have required property 'type'" };
+            vErrors === null ? vErrors = [err59] : vErrors.push(err59), errors++;
+          }
+          for (let key4 in data30)
+            if (key4 !== "type") {
+              let err60 = { instancePath: instancePath + "/output", schemaPath: "#/$defs/booleanOutput/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key4 }, message: "must NOT have additional properties" };
+              vErrors === null ? vErrors = [err60] : vErrors.push(err60), errors++;
+            }
+          if (data30.type !== void 0 && data30.type !== "boolean") {
+            let err61 = { instancePath: instancePath + "/output/type", schemaPath: "#/$defs/booleanOutput/properties/type/const", keyword: "const", params: { allowedValue: "boolean" }, message: "must be equal to constant" };
+            vErrors === null ? vErrors = [err61] : vErrors.push(err61), errors++;
+          }
+        } else {
+          let err62 = { instancePath: instancePath + "/output", schemaPath: "#/$defs/booleanOutput/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+          vErrors === null ? vErrors = [err62] : vErrors.push(err62), errors++;
+        }
+      }
+      data.params !== void 0 && (validate31(data.params, { instancePath: instancePath + "/params", parentData: data, parentDataProperty: "params", rootData, dynamicAnchors }) || (vErrors = vErrors === null ? validate31.errors : vErrors.concat(validate31.errors), errors = vErrors.length));
+    }
+    var _valid7 = _errs82 === errors;
+    if (valid31 = _valid7, valid31) {
+      var props7 = {};
+      props7.output = !0, props7.params = !0, props7.kind = !0;
+    }
+  }
+  if (!valid31) {
+    let err63 = { instancePath, schemaPath: "#/allOf/7/if", keyword: "if", params: { failingKeyword: "then" }, message: 'must match "then" schema' };
+    vErrors === null ? vErrors = [err63] : vErrors.push(err63), errors++;
+  }
+  if (props0 !== !0 && props7 !== void 0 && (props7 === !0 ? props0 = !0 : (props0 = props0 || {}, Object.assign(props0, props7))), data && typeof data == "object" && !Array.isArray(data)) {
+    if (data.id === void 0) {
+      let err64 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "id" }, message: "must have required property 'id'" };
+      vErrors === null ? vErrors = [err64] : vErrors.push(err64), errors++;
+    }
+    if (data.name === void 0) {
+      let err65 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "name" }, message: "must have required property 'name'" };
+      vErrors === null ? vErrors = [err65] : vErrors.push(err65), errors++;
+    }
+    if (data.kind === void 0) {
+      let err66 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "kind" }, message: "must have required property 'kind'" };
+      vErrors === null ? vErrors = [err66] : vErrors.push(err66), errors++;
+    }
+    if (data.inputs === void 0) {
+      let err67 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "inputs" }, message: "must have required property 'inputs'" };
+      vErrors === null ? vErrors = [err67] : vErrors.push(err67), errors++;
+    }
+    if (data.output === void 0) {
+      let err68 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "output" }, message: "must have required property 'output'" };
+      vErrors === null ? vErrors = [err68] : vErrors.push(err68), errors++;
+    }
+    if (data.params === void 0) {
+      let err69 = { instancePath, schemaPath: "#/required", keyword: "required", params: { missingProperty: "params" }, message: "must have required property 'params'" };
+      vErrors === null ? vErrors = [err69] : vErrors.push(err69), errors++;
+    }
+    for (let key5 in data)
+      if (!(key5 === "id" || key5 === "name" || key5 === "kind" || key5 === "inputs" || key5 === "output" || key5 === "params")) {
+        let err70 = { instancePath, schemaPath: "#/additionalProperties", keyword: "additionalProperties", params: { additionalProperty: key5 }, message: "must NOT have additional properties" };
+        vErrors === null ? vErrors = [err70] : vErrors.push(err70), errors++;
+      }
+    if (data.id !== void 0) {
+      let data33 = data.id;
+      if (typeof data33 == "string") {
+        if (!formats0.test(data33)) {
+          let err71 = { instancePath: instancePath + "/id", schemaPath: "common.schema.json#/$defs/uuid/format", keyword: "format", params: { format: "uuid" }, message: 'must match format "uuid"' };
+          vErrors === null ? vErrors = [err71] : vErrors.push(err71), errors++;
+        }
+      } else {
+        let err72 = { instancePath: instancePath + "/id", schemaPath: "common.schema.json#/$defs/uuid/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+        vErrors === null ? vErrors = [err72] : vErrors.push(err72), errors++;
+      }
+    }
+    if (data.name !== void 0) {
+      let data34 = data.name;
+      if (typeof data34 == "string") {
+        if (func1(data34) > 200) {
+          let err73 = { instancePath: instancePath + "/name", schemaPath: "#/properties/name/maxLength", keyword: "maxLength", params: { limit: 200 }, message: "must NOT have more than 200 characters" };
+          vErrors === null ? vErrors = [err73] : vErrors.push(err73), errors++;
+        }
+        if (func1(data34) < 1) {
+          let err74 = { instancePath: instancePath + "/name", schemaPath: "#/properties/name/minLength", keyword: "minLength", params: { limit: 1 }, message: "must NOT have fewer than 1 characters" };
+          vErrors === null ? vErrors = [err74] : vErrors.push(err74), errors++;
+        }
+      } else {
+        let err75 = { instancePath: instancePath + "/name", schemaPath: "#/properties/name/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+        vErrors === null ? vErrors = [err75] : vErrors.push(err75), errors++;
+      }
+    }
+    if (data.kind !== void 0) {
+      let data35 = data.kind;
+      if (!(data35 === "states" || data35 === "logic" || data35 === "sum" || data35 === "difference" || data35 === "expression")) {
+        let err76 = { instancePath: instancePath + "/kind", schemaPath: "#/properties/kind/enum", keyword: "enum", params: { allowedValues: schema31.properties.kind.enum }, message: "must be equal to one of the allowed values" };
+        vErrors === null ? vErrors = [err76] : vErrors.push(err76), errors++;
+      }
+    }
+    if (data.inputs !== void 0) {
+      let data36 = data.inputs;
+      if (Array.isArray(data36)) {
+        if (data36.length > 50) {
+          let err77 = { instancePath: instancePath + "/inputs", schemaPath: "#/properties/inputs/maxItems", keyword: "maxItems", params: { limit: 50 }, message: "must NOT have more than 50 items" };
+          vErrors === null ? vErrors = [err77] : vErrors.push(err77), errors++;
+        }
+        if (data36.length < 1) {
+          let err78 = { instancePath: instancePath + "/inputs", schemaPath: "#/properties/inputs/minItems", keyword: "minItems", params: { limit: 1 }, message: "must NOT have fewer than 1 items" };
+          vErrors === null ? vErrors = [err78] : vErrors.push(err78), errors++;
+        }
+        let len0 = data36.length;
+        for (let i0 = 0; i0 < len0; i0++)
+          validate34(data36[i0], { instancePath: instancePath + "/inputs/" + i0, parentData: data36, parentDataProperty: i0, rootData, dynamicAnchors }) || (vErrors = vErrors === null ? validate34.errors : vErrors.concat(validate34.errors), errors = vErrors.length);
+      } else {
+        let err79 = { instancePath: instancePath + "/inputs", schemaPath: "#/properties/inputs/type", keyword: "type", params: { type: "array" }, message: "must be array" };
+        vErrors === null ? vErrors = [err79] : vErrors.push(err79), errors++;
+      }
+    }
+    if (data.output !== void 0) {
+      let data38 = data.output;
+      if (data38 && typeof data38 == "object" && !Array.isArray(data38)) {
+        if (data38.type === void 0) {
+          let err80 = { instancePath: instancePath + "/output", schemaPath: "#/properties/output/required", keyword: "required", params: { missingProperty: "type" }, message: "must have required property 'type'" };
+          vErrors === null ? vErrors = [err80] : vErrors.push(err80), errors++;
+        }
+        if (data38.type !== void 0 && typeof data38.type != "string") {
+          let err81 = { instancePath: instancePath + "/output/type", schemaPath: "#/properties/output/properties/type/type", keyword: "type", params: { type: "string" }, message: "must be string" };
+          vErrors === null ? vErrors = [err81] : vErrors.push(err81), errors++;
+        }
+      } else {
+        let err82 = { instancePath: instancePath + "/output", schemaPath: "#/properties/output/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+        vErrors === null ? vErrors = [err82] : vErrors.push(err82), errors++;
       }
     }
     if (data.params !== void 0) {
-      let data15 = data.params;
-      if (!(data15 && typeof data15 == "object" && !Array.isArray(data15))) {
-        let err38 = { instancePath: instancePath + "/params", schemaPath: "#/properties/params/type", keyword: "type", params: { type: "object" }, message: "must be object" };
-        vErrors === null ? vErrors = [err38] : vErrors.push(err38), errors++;
+      let data40 = data.params;
+      if (!(data40 && typeof data40 == "object" && !Array.isArray(data40))) {
+        let err83 = { instancePath: instancePath + "/params", schemaPath: "#/properties/params/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+        vErrors === null ? vErrors = [err83] : vErrors.push(err83), errors++;
       }
     }
   } else {
-    let err39 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
-    vErrors === null ? vErrors = [err39] : vErrors.push(err39), errors++;
+    let err84 = { instancePath, schemaPath: "#/type", keyword: "type", params: { type: "object" }, message: "must be object" };
+    vErrors === null ? vErrors = [err84] : vErrors.push(err84), errors++;
   }
   return validate20.errors = vErrors, errors === 0;
 }

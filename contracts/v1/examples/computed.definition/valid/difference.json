@@ -1,0 +1,22 @@
+{
+  "id": "5f0c2a52-6b0e-4c5e-9d43-0a8f6f7f1c05",
+  "name": "Temperature difference",
+  "kind": "difference",
+  "inputs": [
+    {
+      "key": "inside",
+      "path": "environment.inside.temperature",
+      "source": "venus.com.victronenergy.temperature.23"
+    },
+    {
+      "key": "outside",
+      "path": "environment.outside.temperature",
+      "source": "venus.com.victronenergy.temperature.24"
+    }
+  ],
+  "output": {
+    "type": "number",
+    "unit": "K"
+  },
+  "params": {}
+}

@@ -3,10 +3,22 @@ import { test } from 'node:test';
 import { create } from '../engine.ts';
 import { createEngine } from '../index.ts';
 import { states } from '../kinds/states.ts';
-import { at, kabola, measure, play, POWER, uuid } from './helpers.js';
+import {
+  at,
+  booleanExpression,
+  difference,
+  kabola,
+  logic,
+  measure,
+  numberExpression,
+  play,
+  POWER,
+  signal,
+  sum as sumOf,
+  uuid,
+} from './helpers.js';
 
-// A kind that gives a number, to test chains: "states" cannot be used as input
-// by the only kind there is so far.
+// A kind that adds any number of inputs, to test the engine apart from the kinds.
 const sum = {
   accepts: ['number'],
   check: () => [],
@@ -198,6 +210,70 @@ test('100 definitions and 1000 measurements take less than 20 ms', () => {
   const measurements = Array.from({ length: 1000 }, (_, i) =>
     measure(i, (i * 37) % 400, signal(i % 100)),
   );
+  assertFast(definitions, measurements);
+});
+
+/** 20 groups of one of each kind, where each uses the results of others in the group. */
+const mixed = (minDurationS) =>
+  Array.from({ length: 20 }, (_, group) => {
+    const [heater, ok, total, diff, last] = [0, 1, 2, 3, 4].map((i) => group * 5 + i);
+    const [a, b] = [signal(`a${group}`), signal(`b${group}`)];
+    const heating = { computedId: uuid(heater) };
+    return [
+      kabola({ id: uuid(heater), input: a, minDurationS }),
+      logic(
+        ok,
+        { heating, b },
+        [
+          { input: 'heating', op: 'is', value: 'off', not: true },
+          { input: 'b', op: 'gt', value: 100 },
+        ],
+        { minDurationS },
+      ),
+      sumOf(total, { a, b }),
+      difference(diff, { a, b }),
+      group % 2
+        ? numberExpression(
+            last,
+            { heating, a, total: { computedId: uuid(total) } },
+            'if(heating == "burner", round(a / total * 100, 1), 0)',
+          )
+        : booleanExpression(
+            last,
+            { ok: { computedId: uuid(ok) }, diff: { computedId: uuid(diff) } },
+            'ok and abs(diff) < 100',
+            minDurationS,
+          ),
+    ];
+  }).flat();
+const mixedMeasurements = Array.from({ length: 1000 }, (_, i) =>
+  measure(i, i % 91 === 0 ? null : (i * 37) % 400, signal(`${i % 2 ? 'a' : 'b'}${(i >> 1) % 20}`)),
+);
+
+test('100 definitions of all kinds and 1000 measurements take less than 20 ms', () => {
+  assertFast(mixed(30), mixedMeasurements);
+});
+
+test('a restart at any point gives the same result as none, for all kinds', () => {
+  const definitions = mixed(60);
+  const run = (restart) => {
+    let engine = createEngine(definitions);
+    const changes = mixedMeasurements.flatMap((measurement) => {
+      if (restart) {
+        const saved = JSON.parse(JSON.stringify(engine.getState()));
+        assert.deepEqual(saved, engine.getState(), 'the state is plain JSON');
+        engine = createEngine(definitions, saved);
+      }
+      return engine.update([measurement], measurement.ts);
+    });
+    return { changes, current: engine.current(), state: engine.getState() };
+  };
+  const without = run(false);
+  assert.deepEqual(run(true), without);
+  assert.equal(new Set(without.changes.map(({ id }) => id)).size, 100);
+});
+
+function assertFast(definitions, measurements) {
   // The fastest of a few runs, so that other load on the machine does not matter.
   const times = Array.from({ length: 5 }, () => {
     const engine = createEngine(definitions);
@@ -208,4 +284,4 @@ test('100 definitions and 1000 measurements take less than 20 ms', () => {
     return time;
   });
   assert.ok(Math.min(...times) < 20, `took ${times.map((time) => time.toFixed(1))} ms`);
-});
+}
