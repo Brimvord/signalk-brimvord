@@ -1,8 +1,6 @@
 import type { StatesDefinition } from '../types.ts';
-import type { Issue, Kind, Step } from './kind.ts';
-
-/** A new state that has not lasted long enough to take effect. */
-type Pending = { state: string; since: number } | null;
+import type { Issue, Kind } from './kind.ts';
+import { hold } from './steps.ts';
 
 export const states: Kind<StatesDefinition> = {
   accepts: ['number'],
@@ -40,39 +38,16 @@ export const states: Kind<StatesDefinition> = {
 
   signature: ({ output, params }) => [output.states.map((state) => state.key), params],
 
-  step({ inputs: [input], output, params }, previous, inputs, ts) {
-    const changes: Step['changes'] = [];
-    let current = previous.value;
-    let pending = previous.memory as Pending;
-    const change = (value: string | null, at: number) => {
-      changes.push({ value, ts: at });
-      current = value;
-      pending = null;
-    };
+  step: ({ inputs: [input], output, params }, previous, inputs, ts) =>
+    hold(previous, params.minDurationS, ts, (current) => {
+      const value = inputs[input!.key];
+      if (typeof value !== 'number') return null;
 
-    // The pending state lasted until this measurement, so it may have taken
-    // effect on the way here.
-    if (pending) {
-      const due = pending.since + Math.round(params.minDurationS * 1000);
-      if (due <= ts) change(pending.state, due);
-    }
-
-    const value = inputs[input!.key];
-    if (typeof value !== 'number') {
-      if (current !== null) change(null, ts);
-      return { changes, memory: null };
-    }
-
-    const { thresholds, hysteresis } = params;
-    const known = current !== null;
-    let level = known ? output.states.findIndex((state) => state.key === current) : 0;
-    while (level < thresholds.length && value >= thresholds[level]!) level++;
-    while (known && level > 0 && value < thresholds[level - 1]! - hysteresis) level--;
-    const wanted = output.states[level]!.key;
-
-    if (wanted === current) pending = null;
-    else if (!known || params.minDurationS === 0) change(wanted, ts);
-    else if (pending?.state !== wanted) pending = { state: wanted, since: ts };
-    return { changes, memory: pending };
-  },
+      const { thresholds, hysteresis } = params;
+      const known = current !== null;
+      let level = known ? output.states.findIndex((state) => state.key === current) : 0;
+      while (level < thresholds.length && value >= thresholds[level]!) level++;
+      while (known && level > 0 && value < thresholds[level - 1]! - hysteresis) level--;
+      return output.states[level]!.key;
+    }),
 };

@@ -1,0 +1,17 @@
+{
+  "id": "5f0c2a52-6b0e-4c5e-9d43-0a8f6f7f1c04",
+  "name": "Diesel",
+  "kind": "sum",
+  "inputs": [
+    {
+      "key": "tank1",
+      "path": "tanks.fuel.1.currentVolume",
+      "source": "venus.com.victronenergy.tank.1"
+    }
+  ],
+  "output": {
+    "type": "number",
+    "unit": "m3"
+  },
+  "params": {}
+}

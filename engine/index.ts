@@ -1,5 +1,8 @@
 import { create } from './engine.ts';
+import { difference, sum } from './kinds/arithmetic.ts';
+import { expression } from './kinds/expression.ts';
 import type { Format, Kind } from './kinds/kind.ts';
+import { logic } from './kinds/logic.ts';
 import { states } from './kinds/states.ts';
 import { computedDefinition } from './schema.js';
 import type { ComputedDefinition, DefinitionError, Engine, EngineState } from './types.ts';
@@ -13,7 +16,9 @@ const V1: Format = {
           // Only says that a condition failed, next to the error that made it fail.
           .filter(({ keyword }) => keyword !== 'if')
           .map(({ instancePath, message = 'is invalid' }) => ({ path: instancePath, message })),
-  kinds: new Map<string, Kind>([['states', states as unknown as Kind]]),
+  kinds: new Map(
+    Object.entries({ states, logic, sum, difference, expression }) as unknown as [string, Kind][],
+  ),
 };
 
 /** Returns every error in the definitions, or an empty list when they can be used. */

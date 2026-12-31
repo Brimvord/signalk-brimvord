@@ -1,8 +1,11 @@
-import type { AnyDefinition, Format, Issue } from './kinds/kind.ts';
-import type { DefinitionError } from './types.ts';
+import type { AnyDefinition, Format, InputType, Issue } from './kinds/kind.ts';
+import type { DefinitionError, StateOutput } from './types.ts';
 
 const isObject = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** Only the numbers of a signal can be used. */
+const SIGNAL: InputType = { type: 'number' };
 
 export function validate(format: Format, definitions: readonly unknown[]): DefinitionError[] {
   const ids = definitions.map((d) => (isObject(d) && typeof d.id === 'string' ? d.id : null));
@@ -28,7 +31,13 @@ export function validate(format: Format, definitions: readonly unknown[]): Defin
 
     const d = definition as AnyDefinition;
     const kind = format.kinds.get(d.kind)!;
-    found.push(...kind.check(d));
+    const types = new Map(
+      d.inputs.map((input) => [
+        input.key,
+        'computedId' in input ? outputType(valid.get(input.computedId)) : SIGNAL,
+      ]),
+    );
+    found.push(...kind.check(d, types));
     d.inputs.forEach((input, i) => {
       if (d.inputs.findIndex((other) => other.key === input.key) !== i) {
         found.push({
@@ -62,6 +71,12 @@ export function validate(format: Format, definitions: readonly unknown[]): Defin
   return issues.flatMap((found, index) =>
     found.map((issue) => ({ index, id: ids[index]!, ...issue })),
   );
+}
+
+function outputType(definition: AnyDefinition | undefined): InputType | undefined {
+  if (!definition) return undefined;
+  const { type, states } = definition.output as { type: InputType['type'] } & Partial<StateOutput>;
+  return states ? { type, states: states.map((state) => state.key) } : { type };
 }
 
 function checkFormat(format: Format, definition: unknown): Issue[] {

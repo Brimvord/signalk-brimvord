@@ -59,9 +59,9 @@ Returns the selected signals, intervals and whether a live preview is active.
 
 ## Computed data points
 
-`computed.definition.schema.json` defines a value that is calculated from other values, for example states from a power. No endpoint uses it yet. The rules are in the [README of the engine](../../engine/README.md), which also checks what JSON Schema cannot express.
+`computed.definition.schema.json` defines a value that is calculated from other values, for example states from a power, or a sum. No endpoint uses it yet. The rules are in the [README of the engine](../../engine/README.md), which also checks what JSON Schema cannot express.
 
-- `kind` decides what `inputs`, `output` and `params` contain. The first kind is `states`.
+- `kind` decides what `inputs`, `output` and `params` contain. The kinds are `states`, `logic`, `sum`, `difference` and `expression`.
 - New kinds are compatible changes. An engine that does not know a kind must reject the definition, and never guess.
 
 ## Authentication

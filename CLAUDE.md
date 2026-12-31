@@ -11,6 +11,7 @@ This repository is public. Everything committed here can be read by anyone.
 ## Git workflow
 
 - Never push to `main`. All changes go through pull requests.
+- Push and open a pull request without asking, and follow CI until it is green. Fix errors yourself.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org) (`feat:`, `fix:`, `docs:`, `test:`, `ci:`, `chore:`, `refactor:`).
 
 ## Contracts

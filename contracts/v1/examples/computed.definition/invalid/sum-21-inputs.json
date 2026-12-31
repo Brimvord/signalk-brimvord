@@ -1,0 +1,117 @@
+{
+  "id": "5f0c2a52-6b0e-4c5e-9d43-0a8f6f7f1c04",
+  "name": "Diesel",
+  "kind": "sum",
+  "inputs": [
+    {
+      "key": "tank1",
+      "path": "tanks.fuel.1.currentVolume",
+      "source": "venus.com.victronenergy.tank.1"
+    },
+    {
+      "key": "tank2",
+      "path": "tanks.fuel.2.currentVolume",
+      "source": "venus.com.victronenergy.tank.2"
+    },
+    {
+      "key": "tank3",
+      "path": "tanks.fuel.3.currentVolume",
+      "source": "venus.com.victronenergy.tank.3"
+    },
+    {
+      "key": "tank4",
+      "path": "tanks.fuel.4.currentVolume",
+      "source": "venus.com.victronenergy.tank.4"
+    },
+    {
+      "key": "tank5",
+      "path": "tanks.fuel.5.currentVolume",
+      "source": "venus.com.victronenergy.tank.5"
+    },
+    {
+      "key": "tank6",
+      "path": "tanks.fuel.6.currentVolume",
+      "source": "venus.com.victronenergy.tank.6"
+    },
+    {
+      "key": "tank7",
+      "path": "tanks.fuel.7.currentVolume",
+      "source": "venus.com.victronenergy.tank.7"
+    },
+    {
+      "key": "tank8",
+      "path": "tanks.fuel.8.currentVolume",
+      "source": "venus.com.victronenergy.tank.8"
+    },
+    {
+      "key": "tank9",
+      "path": "tanks.fuel.9.currentVolume",
+      "source": "venus.com.victronenergy.tank.9"
+    },
+    {
+      "key": "tank10",
+      "path": "tanks.fuel.10.currentVolume",
+      "source": "venus.com.victronenergy.tank.10"
+    },
+    {
+      "key": "tank11",
+      "path": "tanks.fuel.11.currentVolume",
+      "source": "venus.com.victronenergy.tank.11"
+    },
+    {
+      "key": "tank12",
+      "path": "tanks.fuel.12.currentVolume",
+      "source": "venus.com.victronenergy.tank.12"
+    },
+    {
+      "key": "tank13",
+      "path": "tanks.fuel.13.currentVolume",
+      "source": "venus.com.victronenergy.tank.13"
+    },
+    {
+      "key": "tank14",
+      "path": "tanks.fuel.14.currentVolume",
+      "source": "venus.com.victronenergy.tank.14"
+    },
+    {
+      "key": "tank15",
+      "path": "tanks.fuel.15.currentVolume",
+      "source": "venus.com.victronenergy.tank.15"
+    },
+    {
+      "key": "tank16",
+      "path": "tanks.fuel.16.currentVolume",
+      "source": "venus.com.victronenergy.tank.16"
+    },
+    {
+      "key": "tank17",
+      "path": "tanks.fuel.17.currentVolume",
+      "source": "venus.com.victronenergy.tank.17"
+    },
+    {
+      "key": "tank18",
+      "path": "tanks.fuel.18.currentVolume",
+      "source": "venus.com.victronenergy.tank.18"
+    },
+    {
+      "key": "tank19",
+      "path": "tanks.fuel.19.currentVolume",
+      "source": "venus.com.victronenergy.tank.19"
+    },
+    {
+      "key": "tank20",
+      "path": "tanks.fuel.20.currentVolume",
+      "source": "venus.com.victronenergy.tank.20"
+    },
+    {
+      "key": "tank21",
+      "path": "tanks.fuel.21.currentVolume",
+      "source": "venus.com.victronenergy.tank.21"
+    }
+  ],
+  "output": {
+    "type": "number",
+    "unit": "m3"
+  },
+  "params": {}
+}
