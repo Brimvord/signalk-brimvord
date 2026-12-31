@@ -274,8 +274,9 @@ test('a restart at any point gives the same result as none, for all kinds', () =
 });
 
 function assertFast(definitions, measurements) {
-  // The fastest of a few runs, so that other load on the machine does not matter.
-  const times = Array.from({ length: 5 }, () => {
+  // The fastest of many runs. The first ones are slower, until the runtime has
+  // compiled the code, and other load on the machine should not matter.
+  const times = Array.from({ length: 30 }, () => {
     const engine = createEngine(definitions);
     const start = performance.now();
     const changes = engine.update(measurements, at(1000));

@@ -1,7 +1,6 @@
 import type { AnyDefinition, Format, Kind } from './kinds/kind.ts';
 import type {
   Change,
-  ConditionResult,
   DefinitionError,
   Engine,
   EngineState,
@@ -31,18 +30,18 @@ interface Node {
   definition: AnyDefinition;
   kind: Kind;
   state: SavedComputed;
+  /** Place in the order of dependencies. */
+  position: number;
   /** The computed data points that use this one, and under which key. */
   dependents: Target[];
   /** Input that has not been handled yet. Empty between updates. */
   queue: InputEvent[];
 }
 
-interface PendingChange {
-  id: string;
-  value: Value;
-  ts: number;
-  previous: Value;
-  explanation?: ConditionResult[];
+/** A change, and its time as a number to sort by. */
+interface TimedChange {
+  at: number;
+  change: Change;
 }
 
 interface Target {
@@ -85,7 +84,7 @@ export function create(
       inputs: {},
       memory: null,
     };
-    nodes.set(definition.id, { definition, kind, state, dependents: [], queue: [] });
+    nodes.set(definition.id, { definition, kind, state, position: 0, dependents: [], queue: [] });
   }
 
   const signals = new Map<string, Target[]>();
@@ -107,7 +106,8 @@ export function create(
   // What uses a computed data point that starts again must do so too. It would
   // otherwise keep a result from a value that no longer exists.
   const restored = new Set<string>();
-  for (const node of order) {
+  for (const [position, node] of order.entries()) {
+    node.position = position;
     const { id, inputs } = node.definition;
     const previous = saved[id];
     if (
@@ -136,7 +136,8 @@ export function create(
 
       // Measurements with the same time are handled together, so that a computed
       // data point never sees only some of them.
-      const changes: PendingChange[] = [];
+      const changes: TimedChange[] = [];
+      const waiting: Node[] = [];
       for (let i = 0; i < events.length;) {
         const { ts } = events[i]!;
         for (; i < events.length && events[i]!.ts === ts; i++) {
@@ -145,15 +146,13 @@ export function create(
             const last = node.state.inputs[key];
             if (last && ts <= last.ts) continue; // sent again, or older than what is known
             node.state.inputs[key] = { value: last?.value ?? null, ts };
-            node.queue.push({ key, value, ts });
+            enqueue(waiting, node, { key, value, ts });
           }
         }
-        for (const node of order) if (node.queue.length > 0) run(node, changes);
+        while (waiting.length > 0) run(waiting.shift()!, waiting, changes);
       }
 
-      return changes
-        .sort((a, b) => a.ts - b.ts)
-        .map((change): Change => ({ ...change, ts: formatTimestamp(change.ts) }));
+      return changes.sort((a, b) => a.at - b.at).map(({ change }) => change);
     },
 
     current: () =>
@@ -161,7 +160,9 @@ export function create(
         id,
         value: node.state.value,
         ts: node.state.changedAt === null ? null : formatTimestamp(node.state.changedAt),
-        ...explain(node, inputValues(node)),
+        ...(node.kind.explain && {
+          explanation: node.kind.explain(node.definition, inputValues(node)),
+        }),
       })),
 
     getState: () => ({
@@ -171,13 +172,27 @@ export function create(
   };
 }
 
+/**
+ * Gives a node input to handle. `waiting` has the nodes with input in the order of
+ * dependencies, so that only those are visited.
+ */
+function enqueue(waiting: Node[], node: Node, event: InputEvent): void {
+  if (node.queue.length === 0) {
+    let i = waiting.length;
+    while (i > 0 && waiting[i - 1]!.position > node.position) i--;
+    waiting.splice(i, 0, node);
+  }
+  node.queue.push(event);
+}
+
 /** Handles the queue of a node, and passes the result on to its dependents. */
-function run(node: Node, changes: PendingChange[]): void {
+function run(node: Node, waiting: Node[], changes: TimedChange[]): void {
   const { definition, kind, state, dependents, queue } = node;
-  queue.sort((a, b) => a.ts - b.ts);
+  if (queue.length > 1) queue.sort((a, b) => a.ts - b.ts);
   for (let i = 0; i < queue.length;) {
     const { ts } = queue[i]!;
-    const before = inputValues(node);
+    // Only a pending change, which is in the memory, can be held.
+    const before = kind.explain && state.memory !== null ? inputValues(node) : null;
     for (; i < queue.length && queue[i]!.ts === ts; i++) {
       const { key, value } = queue[i]!;
       state.inputs[key] = { value, ts };
@@ -190,22 +205,25 @@ function run(node: Node, changes: PendingChange[]): void {
     const step = kind.step(definition, state, inputs, clock);
     state.memory = step.memory;
     for (const { value, ts: at, held } of step.changes) {
-      changes.push({
+      const change: Change = {
         id: definition.id,
         value,
-        ts: at,
+        ts: formatTimestamp(at),
         previous: state.value,
-        ...explain(node, held ? before : inputs),
-      });
+      };
+      if (kind.explain) {
+        change.explanation = kind.explain(definition, held && before ? before : inputs);
+      }
+      changes.push({ at, change });
       state.value = value;
       state.changedAt = at;
-      for (const { node, key } of dependents) node.queue.push({ key, value, ts: at });
+      for (const { node, key } of dependents) enqueue(waiting, node, { key, value, ts: at });
     }
     // An unchanged value is passed on too: to the dependents it is a new
     // measurement, which a minimum duration needs in order to pass.
     if (step.changes.at(-1)?.ts !== clock) {
       for (const { node, key } of dependents) {
-        node.queue.push({ key, value: state.value, ts: clock });
+        enqueue(waiting, node, { key, value: state.value, ts: clock });
       }
     }
   }
@@ -217,9 +235,6 @@ function inputValues({ definition, state }: Node): { [key: string]: Value } {
   for (const { key } of definition.inputs) inputs[key] = state.inputs[key]?.value ?? null;
   return inputs;
 }
-
-const explain = ({ definition, kind }: Node, inputs: { readonly [key: string]: Value }) =>
-  kind.explain && { explanation: kind.explain(definition, inputs) };
 
 /** Every node after the ones it depends on. The definitions have no cycles. */
 function sortByDependencies(nodes: ReadonlyMap<string, Node>): Node[] {
