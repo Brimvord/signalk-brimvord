@@ -1,0 +1,14 @@
+{
+  "v": 1,
+  "sent_at": "2026-12-21T10:00:01Z",
+  "notifications": [
+    {
+      "path": "notifications.electrical.batteries.1.lowBattery",
+      "source": "venus.com.victronenergy.battery.279",
+      "state": "alarm",
+      "message": "Battery critically low",
+      "method": ["visual", "sound"],
+      "ts": "2026-12-21T10:00:00Z"
+    }
+  ]
+}

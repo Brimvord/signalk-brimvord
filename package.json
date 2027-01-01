@@ -1,6 +1,6 @@
 {
   "name": "signalk-brimvord",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Sends selected data from your boat to Brimvord, for monitoring the boat remotely. Brimvord is in early development, requires an invitation for now and is not a finished product",
   "keywords": [
     "signalk-node-server-plugin",

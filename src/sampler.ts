@@ -5,7 +5,7 @@ import {
   POSITION_STALE_MS,
 } from './constants';
 import type { ConfigSignal, Position, Value } from './contract';
-import type { Item } from './buffer';
+import type { IngestItem } from './buffer';
 
 export type Kind = 'position' | 'event' | 'slow' | 'fast';
 
@@ -85,7 +85,7 @@ export interface SamplerOptions {
   units: (path: string, source: string) => string | undefined;
   /** Speed, course and heading measured at about the time of a position. */
   navigation: (ts: number) => NavigationExtras;
-  emit: (item: Item) => void;
+  emit: (item: IngestItem) => void;
   /** Spreads boats over the interval, in the range 0 to 1. */
   phase: number;
 }

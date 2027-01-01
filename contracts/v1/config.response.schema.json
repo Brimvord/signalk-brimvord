@@ -55,6 +55,16 @@
       },
       "if": { "properties": { "active": { "const": true } } },
       "then": { "required": ["until"] }
+    },
+    "features": {
+      "description": "What the server supports beyond the first version of v1. A missing feature is not supported.",
+      "type": "object",
+      "properties": {
+        "notifications": {
+          "description": "Whether the agent may send to POST /v1/notifications.",
+          "type": "boolean"
+        }
+      }
     }
   }
 }

@@ -1,0 +1,13 @@
+{
+  "v": 1,
+  "config_version": 1,
+  "interval_s": 60,
+  "signals": [],
+  "preview": {
+    "active": false
+  },
+  "features": {
+    "notifications": true,
+    "somethingNew": true
+  }
+}

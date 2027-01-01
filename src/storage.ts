@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { ConfigResponse, Dropped } from './contract';
+import type { NotificationKey } from './notifications';
 import * as validate from './validators';
 
 /** Writes via a temporary file and rename, so a power cut leaves the old or the new file. */
@@ -36,26 +37,33 @@ export interface State {
   revoked?: boolean;
   apiUrl?: string;
   dropped?: Dropped;
+  droppedNotifications?: Dropped;
+  /** The notifications Brimvord has been told are active. */
+  activeNotifications?: NotificationKey[];
   /** Last configuration, so that collection continues after a restart without contact. */
   config?: ConfigResponse;
 }
 
 /** The device token and the small state file in the plugin's data directory. */
 export class Storage {
-  readonly bufferDir: string;
   private readonly tokenFile: string;
   private readonly stateFile: string;
   private state: State;
 
   constructor(
-    dir: string,
+    private readonly dir: string,
     private readonly logError: (msg: string) => void,
   ) {
     this.tokenFile = path.join(dir, 'token');
     this.stateFile = path.join(dir, 'state.json');
-    this.bufferDir = path.join(dir, 'buffer');
-    fs.mkdirSync(this.bufferDir, { recursive: true, mode: 0o700 });
     this.state = this.readState();
+  }
+
+  /** Creates a directory for buffered data if needed, and returns its path. */
+  makeDir(name: string): string {
+    const dir = path.join(this.dir, name);
+    fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+    return dir;
   }
 
   readToken(): string | undefined {

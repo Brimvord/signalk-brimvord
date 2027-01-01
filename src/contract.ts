@@ -76,6 +76,32 @@ export interface CatalogResponse {
   updated: number;
 }
 
+export type NotificationState = 'nominal' | 'normal' | 'alert' | 'warn' | 'alarm' | 'emergency';
+
+export interface Notification {
+  path: string;
+  source: string;
+  /** `null` when the notification was removed in Signal K. */
+  state: NotificationState | null;
+  message: string;
+  method: ('visual' | 'sound')[];
+  ts: string;
+}
+
+export interface NotificationsRequest {
+  v: 1;
+  batch_id: string;
+  sent_at: string;
+  notifications: Notification[];
+  dropped?: Dropped;
+}
+
+export interface NotificationsResponse {
+  accepted: number;
+  duplicates: number;
+  rejected: { index: number; reason: string }[];
+}
+
 export interface ConfigSignal {
   path: string;
   source: string;
@@ -90,6 +116,7 @@ export interface ConfigResponse {
   interval_s: 10 | 20 | 60;
   signals: ConfigSignal[];
   preview: { active: boolean; until?: string };
+  features?: { notifications?: boolean };
   /** Not in the contract yet: a new API address. Ignored when missing. */
   api_url?: unknown;
 }

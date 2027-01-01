@@ -9,6 +9,9 @@ import type {
   IngestRequest,
   IngestResponse,
   Measurement,
+  Notification,
+  NotificationsRequest,
+  NotificationsResponse,
   PairRequest,
   PairResponse,
   Position,
@@ -25,5 +28,8 @@ export const ingestResponse: Validator<IngestResponse>;
 export const catalogRequest: Validator<CatalogRequest>;
 export const catalogSignal: Validator<CatalogSignal>;
 export const catalogResponse: Validator<CatalogResponse>;
+export const notificationsRequest: Validator<NotificationsRequest>;
+export const notification: Validator<Notification>;
+export const notificationsResponse: Validator<NotificationsResponse>;
 export const configResponse: Validator<ConfigResponse>;
 export const error: Validator<ErrorResponse>;

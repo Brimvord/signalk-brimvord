@@ -31,6 +31,12 @@ export const messages = {
   lastSent: (seconds: number, stored: number) =>
     `Connected – last sent ${seconds} s ago` +
     (stored > 0 ? ` (${measurements(stored)} stored locally left to send)` : ''),
+  notifications: {
+    sent: (count: number) => `Notifications: ${count} sent in the last hour`,
+    failed: 'Notifications: could not be sent, trying again',
+    unsupported: 'Notifications: not supported by Brimvord yet',
+    off: 'Notifications: turned off in the settings',
+  },
   noContact: (stored: number) =>
     `No contact with Brimvord – storing locally (${measurements(stored)})`,
 };
