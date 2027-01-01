@@ -1,0 +1,20 @@
+{
+  "id": "5f0c2a52-6b0e-4c5e-9d43-0a8f6f7f1c34",
+  "name": "Heater today",
+  "kind": "energy",
+  "inputs": [
+    {
+      "key": "power",
+      "path": "electrical.inverters.290.acout.power",
+      "source": "venus.com.victronenergy.inverter.290"
+    }
+  ],
+  "output": {
+    "type": "number",
+    "unit": "J"
+  },
+  "params": {
+    "period": "today",
+    "maxGapS": 0
+  }
+}

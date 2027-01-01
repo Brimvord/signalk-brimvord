@@ -1,9 +1,12 @@
-import type { AnyDefinition, Format, Kind } from './kinds/kind.ts';
+import type { AnyDefinition, Format, Kind, Step } from './kinds/kind.ts';
+import { type Calendar, createCalendar } from './time-zone.ts';
 import type {
   Change,
   DefinitionError,
   Engine,
+  EngineOptions,
   EngineState,
+  Explanation,
   Measurement,
   SavedComputed,
   Value,
@@ -21,7 +24,8 @@ const TIMESTAMP =
   /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$/;
 
 interface InputEvent {
-  key: string;
+  /** null when there is no input, only time that has passed. */
+  key: string | null;
   value: Value;
   ts: number;
 }
@@ -63,7 +67,9 @@ export function create(
   format: Format,
   definitions: readonly AnyDefinition[],
   savedState?: EngineState | null,
+  { timeZone = 'UTC' }: EngineOptions = {},
 ): Engine {
+  const calendar = createCalendar(timeZone);
   const errors = validate(format, definitions);
   if (errors.length > 0) throw new InvalidDefinitionsError(errors);
 
@@ -102,6 +108,7 @@ export function create(
     }
   }
   const order = sortByDependencies(nodes);
+  const timed = order.filter(({ kind }) => kind.tick);
 
   // What uses a computed data point that starts again must do so too. It would
   // otherwise keep a result from a value that no longer exists.
@@ -124,12 +131,17 @@ export function create(
       const nowMs = parseTimestamp(now);
       if (nowMs === null) throw new TypeError('now must be an RFC 3339 timestamp');
 
+      // Measurements can come long after they were made. The time that has passed on
+      // board is then that of the latest one, and not `now`.
+      let passed = measurements.length === 0 ? nowMs : -Infinity;
       const events: { targets: Target[]; value: Value; ts: number }[] = [];
       for (const measurement of measurements) {
         const targets = signals.get(signalId(measurement));
-        if (!targets) continue;
+        if (!targets && timed.length === 0) continue;
         const ts = parseTimestamp(measurement.ts);
         if (ts === null || ts > nowMs + MAX_AHEAD_MS) continue;
+        passed = Math.max(passed, ts);
+        if (!targets) continue;
         events.push({ targets, value: toValue(measurement.value), ts });
       }
       events.sort((a, b) => a.ts - b.ts);
@@ -149,21 +161,27 @@ export function create(
             enqueue(waiting, node, { key, value, ts });
           }
         }
-        while (waiting.length > 0) run(waiting.shift()!, waiting, changes);
+        while (waiting.length > 0) run(waiting.shift()!, waiting, changes, calendar);
+      }
+      if (passed > -Infinity) {
+        for (const node of timed) enqueue(waiting, node, { key: null, value: null, ts: passed });
+        while (waiting.length > 0) run(waiting.shift()!, waiting, changes, calendar);
       }
 
       return changes.sort((a, b) => a.at - b.at).map(({ change }) => change);
     },
 
     current: () =>
-      [...nodes].map(([id, node]) => ({
-        id,
-        value: node.state.value,
-        ts: node.state.changedAt === null ? null : formatTimestamp(node.state.changedAt),
-        ...(node.kind.explain && {
-          explanation: node.kind.explain(node.definition, inputValues(node)),
-        }),
-      })),
+      [...nodes].map(([id, node]) => {
+        const { definition, kind, state } = node;
+        const explanation = kind.explain?.(definition, inputValues(node), state.memory);
+        return {
+          id,
+          value: state.value,
+          ts: state.changedAt === null ? null : formatTimestamp(state.changedAt),
+          ...(explanation && { explanation }),
+        };
+      }),
 
     getState: () => ({
       version: 1,
@@ -186,46 +204,57 @@ function enqueue(waiting: Node[], node: Node, event: InputEvent): void {
 }
 
 /** Handles the queue of a node, and passes the result on to its dependents. */
-function run(node: Node, waiting: Node[], changes: TimedChange[]): void {
+function run(node: Node, waiting: Node[], changes: TimedChange[], calendar: Calendar): void {
   const { definition, kind, state, dependents, queue } = node;
-  if (queue.length > 1) queue.sort((a, b) => a.ts - b.ts);
-  for (let i = 0; i < queue.length;) {
-    const { ts } = queue[i]!;
-    // Only a pending change, which is in the memory, can be held.
-    const before = kind.explain && state.memory !== null ? inputValues(node) : null;
-    for (; i < queue.length && queue[i]!.ts === ts; i++) {
-      const { key, value } = queue[i]!;
-      state.inputs[key] = { value, ts };
-    }
-    // Inputs can be behind each other, but time never goes backwards.
-    const clock = Math.max(ts, state.clock ?? ts);
-    state.clock = clock;
-
-    const inputs = inputValues(node);
-    const step = kind.step(definition, state, inputs, clock);
+  const pass = (value: Value, ts: number) => {
+    for (const { node, key } of dependents) enqueue(waiting, node, { key, value, ts });
+  };
+  const apply = (step: Step, explain: (held?: boolean) => Explanation | undefined) => {
     state.memory = step.memory;
-    for (const { value, ts: at, held } of step.changes) {
+    for (const { value, ts: at, held, explanation = explain(held) } of step.changes) {
       const change: Change = {
         id: definition.id,
         value,
         ts: formatTimestamp(at),
         previous: state.value,
       };
-      if (kind.explain) {
-        change.explanation = kind.explain(definition, held && before ? before : inputs);
-      }
+      if (explanation) change.explanation = explanation;
       changes.push({ at, change });
       state.value = value;
       state.changedAt = at;
-      for (const { node, key } of dependents) enqueue(waiting, node, { key, value, ts: at });
+      pass(value, at);
     }
-    // An unchanged value is passed on too: to the dependents it is a new
-    // measurement, which a minimum duration needs in order to pass.
-    if (step.changes.at(-1)?.ts !== clock) {
-      for (const { node, key } of dependents) {
-        enqueue(waiting, node, { key, value: state.value, ts: clock });
+  };
+
+  if (queue.length > 1) queue.sort((a, b) => a.ts - b.ts);
+  for (let i = 0; i < queue.length;) {
+    const { ts } = queue[i]!;
+    // Only a pending change, which is in the memory, can be held.
+    const before = kind.explain && state.memory !== null ? inputValues(node) : null;
+    let measured = false;
+    let ticked = false;
+    for (; i < queue.length && queue[i]!.ts === ts; i++) {
+      const { key, value } = queue[i]!;
+      if (key === null) ticked = true;
+      else {
+        state.inputs[key] = { value, ts };
+        measured = true;
       }
     }
+    if (measured) {
+      // Inputs can be behind each other, but time never goes backwards.
+      const clock = Math.max(ts, state.clock ?? ts);
+      state.clock = clock;
+      const inputs = inputValues(node);
+      const step = kind.step(definition, state, inputs, clock, calendar);
+      apply(step, (held) =>
+        kind.explain?.(definition, held && before ? before : inputs, step.memory),
+      );
+      // An unchanged value is passed on too: to the dependents it is a new
+      // measurement, which a minimum duration needs in order to pass.
+      if (step.changes.at(-1)?.ts !== clock) pass(state.value, clock);
+    }
+    if (ticked) apply(kind.tick!(definition, state, ts, calendar), () => undefined);
   }
   queue.length = 0;
 }

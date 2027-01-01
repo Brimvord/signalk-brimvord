@@ -1,0 +1,20 @@
+{
+  "id": "5f0c2a52-6b0e-4c5e-9d43-0a8f6f7f1c29",
+  "name": "Burner today",
+  "kind": "duration",
+  "inputs": [
+    {
+      "key": "kabola",
+      "computedId": "5f0c2a52-6b0e-4c5e-9d43-0a8f6f7f1c01"
+    }
+  ],
+  "output": {
+    "type": "number",
+    "unit": "s"
+  },
+  "params": {
+    "stateKey": "burner",
+    "value": true,
+    "period": "today"
+  }
+}

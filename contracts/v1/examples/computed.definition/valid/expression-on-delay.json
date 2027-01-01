@@ -1,0 +1,23 @@
+{
+  "id": "5f0c2a52-6b0e-4c5e-9d43-0a8f6f7f1c07",
+  "name": "Heating",
+  "kind": "expression",
+  "inputs": [
+    {
+      "key": "kabola",
+      "computedId": "5f0c2a52-6b0e-4c5e-9d43-0a8f6f7f1c01"
+    },
+    {
+      "key": "outside",
+      "path": "environment.outside.temperature",
+      "source": "venus.com.victronenergy.temperature.24"
+    }
+  ],
+  "output": {
+    "type": "boolean"
+  },
+  "params": {
+    "expression": "kabola == \"burner\" and outside < 273.15",
+    "onDelayS": 60
+  }
+}

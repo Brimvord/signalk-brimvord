@@ -1,6 +1,6 @@
 # Engine for computed data points
 
-A computed data point is a value of your own, calculated from other values. For example, the power a heater draws can become the states _Off_, _Circulation_ and _Burner_. Others are true or false from a set of conditions, a sum, a difference, or the result of an expression. The engine takes the definitions and a stream of measurements, and tells when a computed value changes.
+A computed data point is a value of your own, calculated from other values. For example, the power a heater draws can become the states _Off_, _Circulation_ and _Burner_. Others are true or false from a set of conditions, a sum, a difference, or the result of an expression. They can also follow time, such as how long the burner has been on today. The engine takes the definitions and a stream of measurements, and tells when a computed value changes.
 
 The same engine is meant to run in two places: in the cloud, where the results are stored like any other data point, and on board in the plugin, where they are available without an internet connection. The plugin does not use it yet.
 
@@ -19,7 +19,7 @@ import { createEngine, validateDefinitions } from './engine/index.ts';
 
 const errors = validateDefinitions(definitions);
 if (errors.length === 0) {
-  const engine = createEngine(definitions, savedState);
+  const engine = createEngine(definitions, savedState, { timeZone: 'Europe/Oslo' });
   const changes = engine.update(measurements, new Date().toISOString());
   save(engine.getState());
 }
@@ -39,35 +39,38 @@ Returns a list of `{ index, id, code, path, message }`, which is empty when the 
 | `duplicate_key`     | Two inputs or two states have the same key                                     |
 | `unknown_reference` | `computedId` is not among the definitions                                      |
 | `cycle`             | The computed data point depends on itself, directly or through others          |
-| `input_type`        | The input is a computed data point with a type that the kind cannot use        |
+| `input_type`        | The input has a type that the kind cannot use. A signal is a number            |
 | `threshold_count`   | The number of thresholds is not one fewer than the number of states            |
 | `threshold_order`   | The thresholds are not strictly increasing                                     |
 | `unknown_input`     | A condition uses a key that is not among the inputs                            |
-| `condition_type`    | `op` or `value` of a condition does not fit the type of its input              |
-| `unknown_state`     | A condition or an expression uses a state that the input does not have         |
+| `condition_type`    | `op`, `value` or `stateKey` does not fit the type of the input                 |
+| `unknown_state`     | A state is used that the input, or for `entryDelayS` the output, does not have |
 | `reserved_key`      | An input to an expression has a word of the language as its key                |
 | `expression_syntax` | The expression cannot be read, or has too many levels                          |
 | `unknown_name`      | The expression uses a name that is neither an input nor a function             |
 | `expression_type`   | A type in the expression does not fit, or the result is not what `output` says |
 
-### `createEngine(definitions, savedState?)`
+### `createEngine(definitions, savedState?, { timeZone }?)`
+
+`timeZone` is the time zone of the boat as an IANA name, for example `Europe/Oslo`. It decides when [`today`](#periods) starts, and is `UTC` when it is not given. An unknown name throws `RangeError`. It can be changed without starting anything again.
 
 Throws `InvalidDefinitionsError`, with the list in `errors`, if there are any errors. Pass all definitions that refer to each other together.
 
-With a saved state the engine continues where it was. A definition that was changed starts again, and so do those that use it, directly or through others. The rest are not affected. Changing only names, labels and units does not count as a change, because it does not affect the result.
+With a saved state the engine continues where it was. A definition that was changed starts again, and so do those that use it, directly or through others. The rest are not affected. Changing only names, labels, units and `outputIntervalS` does not count as a change, because it does not affect the result.
 
 ### `engine.update(measurements, now)`
 
-Takes a list of `{ path, source, value, ts }` and returns every change as `{ id, value, ts, previous }`, sorted by time. A call can give several changes for the same data point. `value` is `null` when the result is unknown. For `logic` there is also an [`explanation`](#explanation).
+Takes a list of `{ path, source, value, ts }` and returns every change as `{ id, value, ts, previous }`, sorted by time. A call can give several changes for the same data point. `value` is `null` when the result is unknown. For `logic` there is also an [`explanation`](#explanation), and for the kinds that depend on time there is [another one](#unknown-time).
 
 - Measurements are handled in the order of `ts`, whatever their order in the list. Those with the same `ts` are handled together.
 - Computed data points are calculated in the order of their dependencies, so one can use the result of another in the same call.
 - For each input, a measurement that is not newer than the last one is ignored. It is safe to send the same measurements again. Measurements that arrive late do not change the past.
-- A measurement without a valid `ts`, or with a `ts` more than 5 minutes after `now`, is ignored. That is the only use of `now`.
+- A measurement without a valid `ts`, or with a `ts` more than 5 minutes after `now`, is ignored.
+- An empty list moves the values that [depend on time](#values-that-depend-on-time) to `now`. Nothing else uses `now`.
 
 ### `engine.current()`
 
-Returns `{ id, value, ts }` for every computed data point. `ts` is when the value last changed, or `null` if it never has. For `logic` there is also an [`explanation`](#explanation).
+Returns `{ id, value, ts }` for every computed data point. `ts` is when the value last changed, or `null` if it never has. `explanation` is as in a change, but left out for the kinds that depend on time until there has been a measurement.
 
 ### `engine.getState()`
 
@@ -103,13 +106,19 @@ The definition is part of the API contract: [`computed.definition.schema.json`](
 
 An input is either a Signal K signal (`path` and `source`) or another computed data point (`computedId`). `kind` decides what `output` and `params` contain. All numbers are in SI units.
 
-| Kind         | Inputs           | Output                | `params`                                                      |
-| ------------ | ---------------- | --------------------- | ------------------------------------------------------------- |
-| `states`     | 1 number         | `state`               | `thresholds`, `hysteresis`, `minDurationS`                    |
-| `logic`      | 1–50 of any type | `boolean`             | `combine`, `conditions`, `minDurationS`                       |
-| `sum`        | 2–20 numbers     | `number`              | `{}`                                                          |
-| `difference` | 2 numbers        | `number`              | `{}`                                                          |
-| `expression` | 1–50 of any type | `number` or `boolean` | `expression`, and `minDurationS` when the output is `boolean` |
+| Kind         | Inputs             | Output                | `params`                                                                             |
+| ------------ | ------------------ | --------------------- | ------------------------------------------------------------------------------------ |
+| `states`     | 1 number           | `state`               | `thresholds`, `hysteresis`, `minDurationS`, `entryDelayS`?                           |
+| `logic`      | 1–50 of any type   | `boolean`             | `combine`, `conditions`, [delays](#delay-to-true-and-to-false)                       |
+| `sum`        | 2–20 numbers       | `number`              | `{}`                                                                                 |
+| `difference` | 2 numbers          | `number`              | `{}`                                                                                 |
+| `expression` | 1–50 of any type   | `number` or `boolean` | `expression`, and [delays](#delay-to-true-and-to-false) when the output is `boolean` |
+| `duration`   | 1 state or boolean | `number`, `s`         | `stateKey` or `value`, `period`, `outputIntervalS`?                                  |
+| `time_since` | 1 state or boolean | `number`, `s`         | `stateKey` or `value`, `outputIntervalS`?                                            |
+| `count`      | 1 state or boolean | `number`, no unit     | `stateKey` or `value`, `period`, `outputIntervalS`?                                  |
+| `energy`     | 1 number, in W     | `number`, `J`         | `period`, `maxGapS`?, `outputIntervalS`?                                             |
+
+`?` marks what can be left out.
 
 The output is `{ "type": "state", "states": [...] }`, `{ "type": "boolean" }` or `{ "type": "number", "unit": "l" }`. The unit is a text for display, and can be empty. The engine does not check it, or that the inputs have the same unit.
 
@@ -122,6 +131,7 @@ There is one input, which must be a number. The states are sorted from low to hi
 - **Thresholds.** A threshold is the exclusive upper limit of the state below it. With the thresholds 10 and 200, the heater is off below 10 W, circulating from 10 W and burning from 200 W.
 - **Hysteresis.** The state goes up when the value reaches the threshold, but down only when the value is below the threshold minus the hysteresis. Here the heater goes from _Circulation_ to _Off_ below 5 W. One step can pass several states.
 - **Minimum duration.** A new state takes effect when it has been wanted for `minDurationS` seconds. If the value goes back before that, or a third state is wanted, the change is dropped. `ts` of the change is when the minimum duration was reached.
+- **Delay into a state.** `entryDelayS` has another delay for some of the states, and is used instead of `minDurationS` for a change to them. With `"entryDelayS": { "off": 300 }` the heater must have been off for 5 minutes before it is _Off_, while other changes take 30 seconds.
 - **First value.** The first valid value gives a state at once, without a minimum duration.
 - **Unknown.** A value that is not a finite number gives `null` at once. The next valid value then counts as a first value.
 
@@ -161,6 +171,30 @@ The result is true or false, from a list of conditions. This one is true when th
 - **Conditions.** `input` is the key of an input. A number is compared with `gt`, `gte`, `lt`, `lte`, `eq` or `neq`. For a state, `op` is `is` and `value` is the key of the state. For true or false, `op` is `is` and `value` is `true` or `false`. `"not": true` reverses the result of the condition.
 - **Combining.** `all` is true when every condition is true, and `any` when at least one is.
 - **Minimum duration.** As for `states`: a new result takes effect when it has lasted for `minDurationS` seconds. The first known result, and unknown, take effect at once.
+
+### Delay to true and to false
+
+`onDelayS` is how long a result must have been true before it takes effect, and `offDelayS` how long it must have been false. Each is used instead of `minDurationS` in its direction, so `minDurationS` alone is the same delay both ways. With at least one of them `minDurationS` can be left out, and is then 0.
+
+This one is true when the burner has been off for 30 minutes, and false as soon as it starts:
+
+```json
+{
+  "id": "5f0c2a52-6b0e-4c5e-9d43-0a8f6f7f1c20",
+  "name": "Kabola stopped",
+  "kind": "logic",
+  "inputs": [{ "key": "kabola", "computedId": "5f0c2a52-6b0e-4c5e-9d43-0a8f6f7f1c01" }],
+  "output": { "type": "boolean" },
+  "params": {
+    "combine": "all",
+    "conditions": [{ "input": "kabola", "op": "is", "value": "burner", "not": true }],
+    "onDelayS": 1800,
+    "offDelayS": 0
+  }
+}
+```
+
+A delay is counted in the time of the measurements, as the minimum duration for [`states`](#rules-for-states). An empty update does not make it pass.
 
 ### Three-valued logic
 
@@ -229,7 +263,57 @@ value      = number | state | "true" | "false" | input
 
 **Unknown** spreads: a calculation, comparison or function with an unknown value is unknown. The exceptions are where the rest decides the result: `and` and `or` follow the [three-valued logic](#three-valued-logic), as `all` and `any`, and `if` only depends on the condition and the one that is chosen. Division by zero, `% 0` and results that are too large for a number are unknown.
 
-A result that is true or false has a minimum duration, as for `logic`. A number takes effect at once.
+A result that is true or false has a minimum duration or delays, as for `logic`. A number takes effect at once.
+
+## Values that depend on time
+
+`duration`, `time_since`, `count` and `energy` have one input. Except for `energy`, it is a state or true or false, and the definition says which state to follow: `stateKey` is the key of a state, and `value` is `true` or `false`. A signal is a number, so it must go through `states`, `logic` or `expression` first. This is how long the burner has been on today:
+
+```json
+{
+  "id": "5f0c2a52-6b0e-4c5e-9d43-0a8f6f7f1c21",
+  "name": "Burner today",
+  "kind": "duration",
+  "inputs": [{ "key": "kabola", "computedId": "5f0c2a52-6b0e-4c5e-9d43-0a8f6f7f1c01" }],
+  "output": { "type": "number", "unit": "s" },
+  "params": { "stateKey": "burner", "period": "today" }
+}
+```
+
+- **`duration`** is the time in the state during the period, in seconds.
+- **`time_since`** is the time since the input was last in the state, in seconds. It is 0 while the input is in the state, and `null` until that has happened once. It has no period.
+- **`count`** is how many times the input went into the state during the period. The first known value is not counted, because nobody knows how long it has lasted. If the state is the same before and after an unknown time, it is not counted either.
+- **`energy`** is the energy from a power in W during the period, in joules. The power between two measurements is taken to change evenly (the trapezoidal rule). When there are more than `maxGapS` seconds between them (600 if not given), or one of them is unknown, that time is unknown. A signal that is only sent when it changes can need a larger `maxGapS`.
+
+### Periods
+
+| `period`  | From                                          | Precision               |
+| --------- | --------------------------------------------- | ----------------------- |
+| `today`   | Midnight in the time zone given to the engine | Exact                   |
+| `last24h` | 24 hours ago                                  | ±5 minutes at the start |
+| `last7d`  | 7 × 24 hours ago                              | ±5 minutes at the start |
+
+`today` is 0 at local midnight. That is also right when daylight saving time begins or ends, and the day has 23 or 25 hours.
+
+Measurements are not kept. The engine adds them up in buckets of 5 minutes, at most 2016 for 7 days, so that the state stays small. When the period starts in the middle of a bucket, `duration` and `energy` use the same part of what is in it, and `count` all of it. That is the reason for the precision of ±5 minutes. Equal buckets after each other are stored as one. A `last7d` takes a few kB when it follows a state that changes now and then, about 25 kB for an energy, and always less than 50 kB.
+
+### When time passes without measurements
+
+Call `engine.update([], now)` regularly, for example every minute, also when nothing has been received. The values are then calculated for `now`, as if the inputs have been the same since they were last measured. Without these calls they only change when there are measurements. Measurements of any signal move all the values to the time of the latest one.
+
+- **Changes.** Time alone gives at most one change of a value for every `outputIntervalS` seconds (60 if not given), so that it is not stored again with each call. A change also comes at once when the input goes into or out of the state, or for `energy` becomes known or unknown, and at local midnight for `today`. What uses `time_since`, for example in a condition, therefore sees it grow in steps of `outputIntervalS`.
+- **Delayed measurements.** What an empty update assumes is not saved. When measurements arrive later than that, they are counted at the time they were made. Changes that were already returned stay as they are, and the next one is right. It has the time of the last calculation or later, so two changes can have the same `ts`, and the last one applies.
+- **Contact lost.** The engine cannot tell that a boat is out of contact. A `duration` goes on in the last known state for as long as there are empty updates.
+
+### Unknown time
+
+The value is a number also when the input was unknown for a part of the period, but that time is not in it. Every change and every current value has `explanation` with how long it was, in seconds:
+
+```json
+{ "unknownS": 5400 }
+```
+
+That includes the time before the first measurement, so a new `last7d` starts with almost 7 days of unknown time. For `time_since` it is the unknown part of the time since the input was last in the state.
 
 ## Adding a kind
 

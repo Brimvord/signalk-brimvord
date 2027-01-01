@@ -1,7 +1,7 @@
 import { compile, type Evaluate, ExpressionError, RESERVED } from '../expression.ts';
-import type { ExpressionDefinition } from '../types.ts';
+import type { Delays, ExpressionDefinition } from '../types.ts';
 import type { Issue, Kind } from './kind.ts';
-import { hold, setNumber } from './steps.ts';
+import { delayTo, hold, setNumber } from './steps.ts';
 
 /** Parsed expressions, for as long as the engine that uses the definition. */
 const compiled = new WeakMap<ExpressionDefinition, Evaluate>();
@@ -41,8 +41,8 @@ export const expression: Kind<ExpressionDefinition> = {
       compiled.set(definition, evaluate);
     }
     const value = evaluate(inputs);
-    return 'minDurationS' in definition.params
-      ? hold(previous, definition.params.minDurationS, ts, () => value as boolean | null)
+    return definition.output.type === 'boolean'
+      ? hold(previous, delayTo(definition.params as Delays), ts, () => value as boolean | null)
       : setNumber(previous, value as number | null, ts);
   },
 };

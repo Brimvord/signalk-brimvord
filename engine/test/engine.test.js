@@ -6,15 +6,20 @@ import { states } from '../kinds/states.ts';
 import {
   at,
   booleanExpression,
+  count,
   difference,
+  duration,
+  energy,
   kabola,
   logic,
   measure,
   numberExpression,
   play,
   POWER,
+  randomizer,
   signal,
   sum as sumOf,
+  timeSince,
   uuid,
 } from './helpers.js';
 
@@ -242,7 +247,7 @@ const mixed = (minDurationS) =>
             last,
             { ok: { computedId: uuid(ok) }, diff: { computedId: uuid(diff) } },
             'ok and abs(diff) < 100',
-            minDurationS,
+            { minDurationS },
           ),
     ];
   }).flat();
@@ -273,11 +278,51 @@ test('a restart at any point gives the same result as none, for all kinds', () =
   assert.equal(new Set(without.changes.map(({ id }) => id)).size, 100);
 });
 
-function assertFast(definitions, measurements) {
+/** 70 of the definitions above, and 30 that depend on time and use their results. */
+const withTimed = [
+  ...mixed(30).slice(0, 70),
+  ...Array.from({ length: 30 }, (_, i) => {
+    const id = 100 + i;
+    const group = i % 14;
+    const period = ['today', 'last24h', 'last7d'][i % 3];
+    const heating = { computedId: uuid(group * 5) };
+    const ok = { computedId: uuid(group * 5 + 1) };
+    switch (i % 4) {
+      case 0:
+        return duration(id, heating, { stateKey: 'burner', period });
+      case 1:
+        return count(id, ok, { value: true, period });
+      case 2:
+        return energy(id, { computedId: uuid(group * 5 + 2) }, { period });
+      default:
+        return timeSince(id, heating, { stateKey: 'off' });
+    }
+  }),
+];
+
+test('100 definitions where 30 depend on time and 1000 measurements take less than 20 ms', () => {
+  assert.equal(withTimed.length, 100);
+  // With a full week of history, where hardly any two buckets are the same.
+  const engine = createEngine(withTimed, null, { timeZone: 'Europe/Oslo' });
+  const random = randomizer(1);
+  for (let s = -8 * 86400; s < 0; s += 200) {
+    const value = random(400);
+    engine.update(
+      Array.from({ length: 14 }, (_, i) => [
+        measure(s, value, signal(`a${i}`)),
+        measure(s, random(400), signal(`b${i}`)),
+      ]).flat(),
+      at(s),
+    );
+  }
+  assertFast(withTimed, mixedMeasurements, engine.getState(), { timeZone: 'Europe/Oslo' });
+});
+
+function assertFast(definitions, measurements, state, options) {
   // The fastest of many runs. The first ones are slower, until the runtime has
   // compiled the code, and other load on the machine should not matter.
   const times = Array.from({ length: 30 }, () => {
-    const engine = createEngine(definitions);
+    const engine = createEngine(definitions, state, options);
     const start = performance.now();
     const changes = engine.update(measurements, at(1000));
     const time = performance.now() - start;

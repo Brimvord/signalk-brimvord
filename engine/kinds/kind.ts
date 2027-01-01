@@ -1,4 +1,5 @@
-import type { ConditionResult, ErrorCode, Input, Json, Value } from '../types.ts';
+import type { Calendar } from '../time-zone.ts';
+import type { ErrorCode, Explanation, Input, Json, Value } from '../types.ts';
 
 /** What every definition has, whatever its kind. */
 export interface AnyDefinition {
@@ -29,15 +30,15 @@ export interface Step {
   /**
    * Every change of the value, in order of time and never later than the step.
    * `held` says that a minimum duration passed, so that the change comes from the
-   * inputs before this step.
+   * inputs before this step. `explanation` is used instead of `explain`.
    */
-  changes: { value: Value; ts: number; held?: boolean }[];
+  changes: { value: Value; ts: number; held?: boolean; explanation?: Explanation }[];
   memory: Json;
 }
 
 /** How one kind of computed data point is checked and calculated. */
 export interface Kind<D extends AnyDefinition = AnyDefinition> {
-  /** Output types that another computed data point can have to be used as input. */
+  /** The types that an input can have. A signal is a number. */
   accepts: readonly string[];
   /**
    * Checks that JSON Schema cannot express. The definition follows the schema.
@@ -52,9 +53,24 @@ export interface Kind<D extends AnyDefinition = AnyDefinition> {
     previous: { value: Value; memory: Json },
     inputs: { readonly [key: string]: Value },
     ts: number,
+    calendar: Calendar,
   ): Step;
-  /** Why the inputs give the result they do, for kinds that can tell. */
-  explain?(definition: D, inputs: { readonly [key: string]: Value }): ConditionResult[];
+  /**
+   * For kinds where the value depends on time: called when it is `ts` and the inputs
+   * are the same. The step can be later than `ts`, if the last one was.
+   */
+  tick?(
+    definition: D,
+    previous: { value: Value; memory: Json },
+    ts: number,
+    calendar: Calendar,
+  ): Step;
+  /** Why the value is what it is, for kinds that can tell. */
+  explain?(
+    definition: D,
+    inputs: { readonly [key: string]: Value },
+    memory: Json,
+  ): Explanation | undefined;
 }
 
 /** A version of the definition format: its schema and the kinds it has. */

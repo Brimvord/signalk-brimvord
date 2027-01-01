@@ -51,12 +51,32 @@ const define = (kind, output, id, inputs, params) => ({
 export const signal = (name) => ({ path: `test.${name}`, source: 'test' });
 
 /** Short ways to write definitions. `inputs` is { key: signal or { computedId } }. */
-export const logic = (id, inputs, conditions, { combine = 'all', minDurationS = 0 } = {}) =>
-  define('logic', { type: 'boolean' }, id, inputs, { combine, conditions, minDurationS });
+export const logic = (id, inputs, conditions, { combine = 'all', ...delays } = {}) =>
+  define('logic', { type: 'boolean' }, id, inputs, {
+    combine,
+    conditions,
+    ...(Object.keys(delays).length > 0 ? delays : { minDurationS: 0 }),
+  });
 export const sum = (id, inputs) => define('sum', { type: 'number', unit: 'l' }, id, inputs, {});
 export const difference = (id, inputs) =>
   define('difference', { type: 'number', unit: 'K' }, id, inputs, {});
 export const numberExpression = (id, inputs, expression) =>
   define('expression', { type: 'number', unit: '' }, id, inputs, { expression });
-export const booleanExpression = (id, inputs, expression, minDurationS = 0) =>
-  define('expression', { type: 'boolean' }, id, inputs, { expression, minDurationS });
+export const booleanExpression = (id, inputs, expression, delays = { minDurationS: 0 }) =>
+  define('expression', { type: 'boolean' }, id, inputs, { expression, ...delays });
+
+/** The kinds that depend on time have one input. */
+const timed = (kind, unit) => (id, input, params) =>
+  define(kind, { type: 'number', unit }, id, { input }, params);
+export const duration = timed('duration', 's');
+export const timeSince = timed('time_since', 's');
+export const count = timed('count', '');
+export const energy = timed('energy', 'J');
+
+/** Random whole numbers below `limit`, and the same ones for the same seed. */
+export function randomizer(seed) {
+  return (limit) => {
+    seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff;
+    return (seed >> 8) % limit;
+  };
+}

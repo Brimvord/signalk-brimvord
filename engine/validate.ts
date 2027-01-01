@@ -46,20 +46,21 @@ export function validate(format: Format, definitions: readonly unknown[]): Defin
           message: `the input key "${input.key}" is used more than once`,
         });
       }
+      const type = 'computedId' in input ? valid.get(input.computedId)?.output.type : SIGNAL.type;
+      if (type !== undefined && !kind.accepts.includes(type)) {
+        found.push({
+          code: 'input_type',
+          path: `/inputs/${i}${'computedId' in input ? '/computedId' : ''}`,
+          message: `"${d.kind}" cannot use an input of type "${type}"`,
+        });
+      }
       if (!('computedId' in input)) return;
       const path = `/inputs/${i}/computedId`;
-      const type = valid.get(input.computedId)?.output.type;
       if (!known.has(input.computedId)) {
         found.push({
           code: 'unknown_reference',
           path,
           message: `there is no computed data point with the id ${input.computedId}`,
-        });
-      } else if (type !== undefined && !kind.accepts.includes(type)) {
-        found.push({
-          code: 'input_type',
-          path,
-          message: `"${d.kind}" cannot use an input of type "${type}"`,
         });
       }
       if (dependsOn(valid, input.computedId, d.id)) {

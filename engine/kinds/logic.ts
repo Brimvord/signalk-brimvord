@@ -1,7 +1,7 @@
 import type { Condition, ConditionResult, LogicDefinition, Value } from '../types.ts';
 import type { InputType, Issue, Kind } from './kind.ts';
 import { all, any, compare, not } from './operators.ts';
-import { hold } from './steps.ts';
+import { delayTo, hold } from './steps.ts';
 
 type Inputs = { readonly [key: string]: Value };
 
@@ -26,7 +26,7 @@ export const logic: Kind<LogicDefinition> = {
   signature: ({ params }) => params,
 
   step: ({ params }, previous, inputs, ts) =>
-    hold(previous, params.minDurationS, ts, () => {
+    hold(previous, delayTo(params), ts, () => {
       const results = params.conditions.map((condition) => evaluate(condition, inputs));
       return params.combine === 'all' ? all(results) : any(results);
     }),

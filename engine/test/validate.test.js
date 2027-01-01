@@ -4,12 +4,16 @@ import { test } from 'node:test';
 import { createEngine, InvalidDefinitionsError, validateDefinitions } from '../index.ts';
 import {
   booleanExpression,
+  count,
   difference,
+  duration,
+  energy,
   kabola,
   logic,
   numberExpression,
   POWER,
   sum,
+  timeSince,
   uuid,
 } from './helpers.js';
 
@@ -231,4 +235,75 @@ test('an input with an unknown type gives no errors besides its own', () => {
   ]) {
     assert.deepEqual(errorsIn(definition), own);
   }
+});
+
+test('duration, count and time_since need a state, or true or false', () => {
+  for (const [kind, params] of [
+    [duration, { period: 'today' }],
+    [count, { period: 'last7d' }],
+    [timeSince, {}],
+  ]) {
+    const errors = (input, state) => errorsIn(kind(4, input, { ...params, ...state }));
+    const { kind: name } = kind(4, STATE);
+    assert.deepEqual(errors(STATE, { stateKey: 'burner' }), []);
+    assert.deepEqual(errors(BOOLEAN, { value: false }), []);
+    assert.deepEqual(errors(STATE, { stateKey: 'burn' }), [
+      [
+        'unknown_state',
+        '/params/stateKey',
+        'the input has no state "burn", only off, circulation, burner',
+      ],
+    ]);
+    assert.deepEqual(errors(STATE, { value: true }), [
+      ['condition_type', '/params/value', 'the input is a state, so use stateKey and not value'],
+    ]);
+    assert.deepEqual(errors(BOOLEAN, { stateKey: 'burner' }), [
+      [
+        'condition_type',
+        '/params/stateKey',
+        'the input is true or false, so use value and not stateKey',
+      ],
+    ]);
+    const message = `"${name}" cannot use an input of type "number"`;
+    assert.deepEqual(errors(NUMBER, { value: true }), [
+      ['input_type', '/inputs/0/computedId', message],
+    ]);
+    assert.deepEqual(errors(POWER, { value: true }), [['input_type', '/inputs/0', message]]);
+  }
+});
+
+test('energy needs a number', () => {
+  const params = { period: 'today' };
+  assert.deepEqual(errorsIn(energy(4, POWER, params)), []);
+  assert.deepEqual(errorsIn(energy(4, NUMBER, params)), []);
+  for (const input of [STATE, BOOLEAN]) {
+    assert.equal(errorsIn(energy(4, input, params))[0][0], 'input_type');
+  }
+});
+
+test('the period must be known', () => {
+  assert.deepEqual(errorsIn(energy(4, POWER, { period: 'last30d' })), [
+    ['schema', '/params/period', 'must be equal to one of the allowed values'],
+  ]);
+});
+
+test('entryDelayS can only have states that exist', () => {
+  const definition = kabola({ id: uuid(4), entryDelayS: { burner: 5, constructor: 5 } });
+  assert.deepEqual(errorsIn(definition), [
+    [
+      'unknown_state',
+      '/params/entryDelayS/constructor',
+      'there is no state "constructor", only off, circulation, burner',
+    ],
+  ]);
+});
+
+test('minDurationS can be left out only when there is a delay', () => {
+  const definition = (params) =>
+    logic(4, { power: POWER }, [{ input: 'power', op: 'gt', value: 5 }], params);
+  assert.deepEqual(errorsIn(definition({ onDelayS: 5 })), []);
+  assert.deepEqual(errorsIn(definition({ offDelayS: 5 })), []);
+  assert.deepEqual(errorsIn(definition({ minDurationS: undefined })), [
+    ['schema', '/params', "must have required property 'minDurationS'"],
+  ]);
 });

@@ -1,0 +1,19 @@
+{
+  "id": "5f0c2a52-6b0e-4c5e-9d43-0a8f6f7f1c32",
+  "name": "Time since the burner",
+  "kind": "time_since",
+  "inputs": [
+    {
+      "key": "kabola",
+      "computedId": "5f0c2a52-6b0e-4c5e-9d43-0a8f6f7f1c01"
+    }
+  ],
+  "output": {
+    "type": "number",
+    "unit": "s"
+  },
+  "params": {
+    "stateKey": "burner",
+    "period": "today"
+  }
+}
