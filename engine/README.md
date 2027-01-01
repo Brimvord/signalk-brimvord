@@ -66,7 +66,8 @@ Takes a list of `{ path, source, value, ts }` and returns every change as `{ id,
 - Computed data points are calculated in the order of their dependencies, so one can use the result of another in the same call.
 - For each input, a measurement that is not newer than the last one is ignored. It is safe to send the same measurements again. Measurements that arrive late do not change the past.
 - A measurement without a valid `ts`, or with a `ts` more than 5 minutes after `now`, is ignored.
-- An empty list moves the values that [depend on time](#values-that-depend-on-time) to `now`. Nothing else uses `now`.
+- An empty list gives what can be [assumed](#when-time-passes-without-measurements) until `now`. Nothing else uses `now`.
+- Changes that are assumed have `projected: true`. They are followed by another change with the same `id` and `ts`, so the last one for each must apply.
 
 ### `engine.current()`
 
@@ -106,17 +107,17 @@ The definition is part of the API contract: [`computed.definition.schema.json`](
 
 An input is either a Signal K signal (`path` and `source`) or another computed data point (`computedId`). `kind` decides what `output` and `params` contain. All numbers are in SI units.
 
-| Kind         | Inputs             | Output                | `params`                                                                             |
-| ------------ | ------------------ | --------------------- | ------------------------------------------------------------------------------------ |
-| `states`     | 1 number           | `state`               | `thresholds`, `hysteresis`, `minDurationS`, `entryDelayS`?                           |
-| `logic`      | 1–50 of any type   | `boolean`             | `combine`, `conditions`, [delays](#delay-to-true-and-to-false)                       |
-| `sum`        | 2–20 numbers       | `number`              | `{}`                                                                                 |
-| `difference` | 2 numbers          | `number`              | `{}`                                                                                 |
-| `expression` | 1–50 of any type   | `number` or `boolean` | `expression`, and [delays](#delay-to-true-and-to-false) when the output is `boolean` |
-| `duration`   | 1 state or boolean | `number`, `s`         | `stateKey` or `value`, `period`, `outputIntervalS`?                                  |
-| `time_since` | 1 state or boolean | `number`, `s`         | `stateKey` or `value`, `outputIntervalS`?                                            |
-| `count`      | 1 state or boolean | `number`, no unit     | `stateKey` or `value`, `period`, `outputIntervalS`?                                  |
-| `energy`     | 1 number, in W     | `number`, `J`         | `period`, `maxGapS`?, `outputIntervalS`?                                             |
+| Kind         | Inputs             | Output                | `params`                                                                                            |
+| ------------ | ------------------ | --------------------- | --------------------------------------------------------------------------------------------------- |
+| `states`     | 1 number           | `state`               | `thresholds`, `hysteresis`, `minDurationS`, `entryDelayS`?, `maxGapS`?                              |
+| `logic`      | 1–50 of any type   | `boolean`             | `combine`, `conditions`, [delays](#delay-to-true-and-to-false), `maxGapS`?                          |
+| `sum`        | 2–20 numbers       | `number`              | `{}`                                                                                                |
+| `difference` | 2 numbers          | `number`              | `{}`                                                                                                |
+| `expression` | 1–50 of any type   | `number` or `boolean` | `expression`, and [delays](#delay-to-true-and-to-false) and `maxGapS`? when the output is `boolean` |
+| `duration`   | 1 state or boolean | `number`, `s`         | `stateKey` or `value`, `period`, `maxGapS`?, `outputIntervalS`?                                     |
+| `time_since` | 1 state or boolean | `number`, `s`         | `stateKey` or `value`, `maxGapS`?, `outputIntervalS`?                                               |
+| `count`      | 1 state or boolean | `number`, no unit     | `stateKey` or `value`, `period`, `maxGapS`?, `outputIntervalS`?                                     |
+| `energy`     | 1 number, in W     | `number`, `J`         | `period`, `maxGapS`?, `outputIntervalS`?                                                            |
 
 `?` marks what can be left out.
 
@@ -135,7 +136,7 @@ There is one input, which must be a number. The states are sorted from low to hi
 - **First value.** The first valid value gives a state at once, without a minimum duration.
 - **Unknown.** A value that is not a finite number gives `null` at once. The next valid value then counts as a first value.
 
-The minimum duration is counted in the time of the measurements. A value lasts until the next measurement of the same signal, and it takes that measurement to know that it lasted. A change that was due at 12:00:30 is therefore returned with `ts` 12:00:30 when the first measurement from 12:00:30 or later arrives. Time that passes without measurements changes nothing, because measurements can be delayed: the next one may show that the value went back in time.
+The minimum duration is counted in the time of the measurements. A value lasts until the next measurement of the same signal, and it takes that measurement to know that it lasted. A change that was due at 12:00:30 is therefore returned with `ts` 12:00:30 when the first measurement from 12:00:30 or later arrives. Before that, an empty update can [assume](#when-time-passes-without-measurements) it.
 
 With several inputs, a measurement of any of them moves the time forward.
 
@@ -194,7 +195,7 @@ This one is true when the burner has been off for 30 minutes, and false as soon 
 }
 ```
 
-A delay is counted in the time of the measurements, as the minimum duration for [`states`](#rules-for-states). An empty update does not make it pass.
+A delay is counted as the minimum duration for [`states`](#rules-for-states), and an empty update can assume that it has passed.
 
 ### Three-valued logic
 
@@ -281,9 +282,11 @@ A result that is true or false has a minimum duration or delays, as for `logic`.
 ```
 
 - **`duration`** is the time in the state during the period, in seconds.
-- **`time_since`** is the time since the input was last in the state, in seconds. It is 0 while the input is in the state, and `null` until that has happened once. It has no period.
+- **`time_since`** is the time since the input was last in the state, in seconds. It is 0 while the input is in the state, and `null` until that has happened once. It is also `null` when the last measurement is `maxGapS` old. It has no period.
 - **`count`** is how many times the input went into the state during the period. The first known value is not counted, because nobody knows how long it has lasted. If the state is the same before and after an unknown time, it is not counted either.
-- **`energy`** is the energy from a power in W during the period, in joules. The power between two measurements is taken to change evenly (the trapezoidal rule). When there are more than `maxGapS` seconds between them (600 if not given), or one of them is unknown, that time is unknown. A signal that is only sent when it changes can need a larger `maxGapS`.
+- **`energy`** is the energy from a power in W during the period, in joules. The power between two measurements is taken to change evenly (the trapezoidal rule). When there are more than `maxGapS` seconds between them, or one of them is unknown, all of that time is unknown.
+
+`maxGapS` is how long a measurement is used when there is no newer one, 600 seconds if not given. For the kinds that follow a state, the time after that is unknown until the next measurement. A signal that is only sent when it changes needs a larger `maxGapS`, up to 86400.
 
 ### Periods
 
@@ -297,13 +300,9 @@ A result that is true or false has a minimum duration or delays, as for `logic`.
 
 Measurements are not kept. The engine adds them up in buckets of 5 minutes, at most 2016 for 7 days, so that the state stays small. When the period starts in the middle of a bucket, `duration` and `energy` use the same part of what is in it, and `count` all of it. That is the reason for the precision of ±5 minutes. Equal buckets after each other are stored as one. A `last7d` takes a few kB when it follows a state that changes now and then, about 25 kB for an energy, and always less than 50 kB.
 
-### When time passes without measurements
+### Changes that only come from time passing
 
-Call `engine.update([], now)` regularly, for example every minute, also when nothing has been received. The values are then calculated for `now`, as if the inputs have been the same since they were last measured. Without these calls they only change when there are measurements. Measurements of any signal move all the values to the time of the latest one.
-
-- **Changes.** Time alone gives at most one change of a value for every `outputIntervalS` seconds (60 if not given), so that it is not stored again with each call. A change also comes at once when the input goes into or out of the state, or for `energy` becomes known or unknown, and at local midnight for `today`. What uses `time_since`, for example in a condition, therefore sees it grow in steps of `outputIntervalS`.
-- **Delayed measurements.** What an empty update assumes is not saved. When measurements arrive later than that, they are counted at the time they were made. Changes that were already returned stay as they are, and the next one is right. It has the time of the last calculation or later, so two changes can have the same `ts`, and the last one applies.
-- **Contact lost.** The engine cannot tell that a boat is out of contact. A `duration` goes on in the last known state for as long as there are empty updates.
+Time alone gives at most one change of a value for every `outputIntervalS` seconds (60 if not given), so that it is not stored again with each call. It is less often when the last measurement is old: at most once per 2 % of its age, which is 72 seconds after one hour. A change also comes at once when the input goes into or out of the state, or for `energy` becomes known or unknown, and at local midnight for `today`. What uses `time_since`, for example in a condition, therefore sees it grow in steps of `outputIntervalS`.
 
 ### Unknown time
 
@@ -314,6 +313,36 @@ The value is a number also when the input was unknown for a part of the period, 
 ```
 
 That includes the time before the first measurement, so a new `last7d` starts with almost 7 days of unknown time. For `time_since` it is the unknown part of the time since the input was last in the state.
+
+## When time passes without measurements
+
+Call `engine.update([], now)` regularly, for example every minute, also when nothing has been received. It gives what can be assumed until `now`, from the last measurements:
+
+- The values that depend on time are calculated as if the inputs have been the same, for at most `maxGapS`.
+- A minimum duration or a delay passes, when the inputs that decide the result were measured less than `maxGapS` before the change was due. `states`, `logic` and an `expression` that is true or false have `maxGapS` for this, 600 seconds if not given. It makes no difference how often there are empty updates, or if the inputs become too old later.
+- What uses these values is calculated from them.
+
+An update with measurements moves the values that depend on time to the time of the latest measurement, of any signal. It does not make delays pass for other inputs.
+
+What is assumed has `projected: true`, in changes and in `engine.current()`:
+
+```json
+{
+  "id": "...",
+  "value": true,
+  "ts": "2026-01-10T12:40:00.000Z",
+  "previous": false,
+  "projected": true
+}
+```
+
+It is never used as if it was measured. When there are new measurements, all of it is calculated again:
+
+- Measurements that were delayed are counted at the time they were made, and give changes with that `ts`.
+- If an assumed change turns out to be different, there is a new one **with the same `ts`** and the right value. It can still have `projected: true`, when the measurements have not come that far.
+- When they have, every assumed change gets a final one with the same `ts` and without `projected`, also if it was right.
+
+Store the changes by `id` and `ts`, and let the last one apply. What is stored is then the same as if the measurements had not been delayed. When an assumed change is taken back or confirmed without being a change, `previous` is the same as `value`.
 
 ## Adding a kind
 

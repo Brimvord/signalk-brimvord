@@ -1,4 +1,13 @@
-import type { AnyDefinition, Format, Kind, Step } from './kinds/kind.ts';
+import type { AnyDefinition, Format, Inputs, Kind } from './kinds/kind.ts';
+import {
+  copy,
+  inputValues,
+  project,
+  type Result,
+  type Source,
+  takeNew,
+  takeUntil,
+} from './projection.ts';
 import { type Calendar, createCalendar } from './time-zone.ts';
 import type {
   Change,
@@ -7,8 +16,9 @@ import type {
   EngineOptions,
   EngineState,
   Explanation,
+  Horizon,
+  Json,
   Measurement,
-  SavedComputed,
   Value,
 } from './types.ts';
 import { validate } from './validate.ts';
@@ -24,16 +34,14 @@ const TIMESTAMP =
   /^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\.[0-9]+)?(Z|[+-][0-9]{2}:[0-9]{2})$/;
 
 interface InputEvent {
-  /** null when there is no input, only time that has passed. */
-  key: string | null;
+  key: string;
   value: Value;
   ts: number;
 }
 
-interface Node {
-  definition: AnyDefinition;
+interface Node extends Source {
   kind: Kind;
-  state: SavedComputed;
+  sources: Map<string, Node>;
   /** Place in the order of dependencies. */
   position: number;
   /** The computed data points that use this one, and under which key. */
@@ -90,7 +98,15 @@ export function create(
       inputs: {},
       memory: null,
     };
-    nodes.set(definition.id, { definition, kind, state, position: 0, dependents: [], queue: [] });
+    nodes.set(definition.id, {
+      definition,
+      kind,
+      state,
+      position: 0,
+      sources: new Map(),
+      dependents: [],
+      queue: [],
+    });
   }
 
   const signals = new Map<string, Target[]>();
@@ -98,7 +114,9 @@ export function create(
     for (const input of node.definition.inputs) {
       const target = { node, key: input.key };
       if ('computedId' in input) {
-        nodes.get(input.computedId)!.dependents.push(target);
+        const source = nodes.get(input.computedId)!;
+        source.dependents.push(target);
+        node.sources.set(input.key, source);
       } else {
         const id = signalId(input);
         const targets = signals.get(id);
@@ -108,7 +126,7 @@ export function create(
     }
   }
   const order = sortByDependencies(nodes);
-  const timed = order.filter(({ kind }) => kind.tick);
+  const hasTimed = order.some(({ kind }) => kind.sample);
 
   // What uses a computed data point that starts again must do so too. It would
   // otherwise keep a result from a value that no longer exists.
@@ -126,6 +144,9 @@ export function create(
     }
   }
 
+  let horizon: Horizon | undefined =
+    savedState?.version === 1 && savedState.horizon ? { ...savedState.horizon } : undefined;
+
   return {
     update(measurements, now) {
       const nowMs = parseTimestamp(now);
@@ -133,14 +154,14 @@ export function create(
 
       // Measurements can come long after they were made. The time that has passed on
       // board is then that of the latest one, and not `now`.
-      let passed = measurements.length === 0 ? nowMs : -Infinity;
+      let passed: number | null = null;
       const events: { targets: Target[]; value: Value; ts: number }[] = [];
       for (const measurement of measurements) {
         const targets = signals.get(signalId(measurement));
-        if (!targets && timed.length === 0) continue;
+        if (!targets && !hasTimed) continue;
         const ts = parseTimestamp(measurement.ts);
         if (ts === null || ts > nowMs + MAX_AHEAD_MS) continue;
-        passed = Math.max(passed, ts);
+        passed = Math.max(passed ?? ts, ts);
         if (!targets) continue;
         events.push({ targets, value: toValue(measurement.value), ts });
       }
@@ -163,32 +184,52 @@ export function create(
         }
         while (waiting.length > 0) run(waiting.shift()!, waiting, changes, calendar);
       }
-      if (passed > -Infinity) {
-        for (const node of timed) enqueue(waiting, node, { key: null, value: null, ts: passed });
-        while (waiting.length > 0) run(waiting.shift()!, waiting, changes, calendar);
+      if (measurements.length === 0) {
+        horizon = { timed: latest(nowMs, horizon?.timed), delays: latest(nowMs, horizon?.delays) };
+      } else if (hasTimed && passed !== null) {
+        horizon = { timed: latest(passed, horizon?.timed), delays: horizon?.delays ?? null };
+      }
+      // All of it is calculated again from what has been measured, so it makes no
+      // difference what was assumed before.
+      for (const [node, { results }] of project(order, horizon, calendar)) {
+        for (const result of takeNew(node.state, results)) {
+          const { at, change } = toChange(node, result);
+          changes.push({ at, change: { ...change, projected: true } });
+        }
       }
 
       return changes.sort((a, b) => a.at - b.at).map(({ change }) => change);
     },
 
-    current: () =>
-      [...nodes].map(([id, node]) => {
-        const { definition, kind, state } = node;
-        const explanation = kind.explain?.(definition, inputValues(node), state.memory);
+    current() {
+      const projections = project(order, horizon, calendar);
+      return [...nodes].map(([id, node]) => {
+        const { definition, state } = node;
+        const projection = projections.get(node);
+        const { value, changedAt } = projection ?? state;
+        const explanation = projection
+          ? projection.explanation
+          : explain(node, inputValues(definition, state), state.memory);
         return {
           id,
-          value: state.value,
-          ts: state.changedAt === null ? null : formatTimestamp(state.changedAt),
+          value,
+          ts: changedAt === null ? null : formatTimestamp(changedAt),
           ...(explanation && { explanation }),
+          ...(changedAt !== state.changedAt && { projected: true }),
         };
-      }),
+      });
+    },
 
-    getState: () => ({
-      version: 1,
-      computed: copy(Object.fromEntries([...nodes].map(([id, { state }]) => [id, state]))),
-    }),
+    getState: () =>
+      copy({
+        version: 1,
+        ...(horizon && { horizon }),
+        computed: Object.fromEntries([...nodes].map(([id, { state }]) => [id, state])),
+      }),
   };
 }
+
+const latest = (ts: number, other: number | null | undefined) => Math.max(ts, other ?? ts);
 
 /**
  * Gives a node input to handle. `waiting` has the nodes with input in the order of
@@ -209,61 +250,70 @@ function run(node: Node, waiting: Node[], changes: TimedChange[], calendar: Cale
   const pass = (value: Value, ts: number) => {
     for (const { node, key } of dependents) enqueue(waiting, node, { key, value, ts });
   };
-  const apply = (step: Step, explain: (held?: boolean) => Explanation | undefined) => {
-    state.memory = step.memory;
-    for (const { value, ts: at, held, explanation = explain(held) } of step.changes) {
-      const change: Change = {
-        id: definition.id,
-        value,
-        ts: formatTimestamp(at),
-        previous: state.value,
-      };
-      if (explanation) change.explanation = explanation;
-      changes.push({ at, change });
-      state.value = value;
-      state.changedAt = at;
-      pass(value, at);
-    }
-  };
 
   if (queue.length > 1) queue.sort((a, b) => a.ts - b.ts);
   for (let i = 0; i < queue.length;) {
     const { ts } = queue[i]!;
-    // Only a pending change, which is in the memory, can be held.
-    const before = kind.explain && state.memory !== null ? inputValues(node) : null;
-    let measured = false;
-    let ticked = false;
+    // Only needed for a change that waits, which is in the memory, or was assumed.
+    const before =
+      kind.explain && (state.memory !== null || state.projected)
+        ? inputValues(definition, state)
+        : null;
     for (; i < queue.length && queue[i]!.ts === ts; i++) {
       const { key, value } = queue[i]!;
-      if (key === null) ticked = true;
-      else {
-        state.inputs[key] = { value, ts };
-        measured = true;
+      state.inputs[key] = { value, ts };
+    }
+    // Inputs can be behind each other, but time never goes backwards.
+    const clock = Math.max(ts, state.clock ?? ts);
+    state.clock = clock;
+
+    const samples = takeUntil(state, clock);
+    const inputs = inputValues(definition, state);
+    const context = { calendar, projected: false, samples };
+    const step = kind.step(definition, state, inputs, clock, context);
+    state.memory = step.memory;
+    const explainAt = (at: number, held?: boolean) =>
+      explain(node, before && (held || at < clock) ? before : inputs, step.memory);
+
+    const give = (at: number, value: Value, explanation: Explanation | undefined) =>
+      changes.push(toChange(node, { ts: at, value, previous: state.value, explanation }));
+    // The times where a change was assumed get their final value, also when there
+    // turns out to be no change.
+    let sample = 0;
+    const giveSamples = (until: number) => {
+      for (; sample < samples.length && samples[sample]! < until; sample++) {
+        give(samples[sample]!, state.value, explainAt(samples[sample]!));
       }
+    };
+    let passedAt: number | null = null;
+    for (const { value, ts: at, held, explanation = explainAt(at, held) } of step.changes) {
+      giveSamples(at);
+      if (samples[sample] === at) sample++;
+      give(at, value, explanation);
+      if (value === state.value) continue;
+      state.value = value;
+      state.changedAt = at;
+      pass(value, at);
+      passedAt = at;
     }
-    if (measured) {
-      // Inputs can be behind each other, but time never goes backwards.
-      const clock = Math.max(ts, state.clock ?? ts);
-      state.clock = clock;
-      const inputs = inputValues(node);
-      const step = kind.step(definition, state, inputs, clock, calendar);
-      apply(step, (held) =>
-        kind.explain?.(definition, held && before ? before : inputs, step.memory),
-      );
-      // An unchanged value is passed on too: to the dependents it is a new
-      // measurement, which a minimum duration needs in order to pass.
-      if (step.changes.at(-1)?.ts !== clock) pass(state.value, clock);
-    }
-    if (ticked) apply(kind.tick!(definition, state, ts, calendar), () => undefined);
+    giveSamples(Infinity);
+    // An unchanged value is passed on too: to the dependents it is a new
+    // measurement, which a minimum duration needs in order to pass.
+    if (passedAt !== clock) pass(state.value, clock);
   }
   queue.length = 0;
 }
 
-function inputValues({ definition, state }: Node): { [key: string]: Value } {
-  const inputs: { [key: string]: Value } = {};
-  for (const { key } of definition.inputs) inputs[key] = state.inputs[key]?.value ?? null;
-  return inputs;
-}
+const explain = ({ definition, kind }: Node, inputs: Inputs, memory: Json) =>
+  kind.explain?.(definition, inputs, memory);
+
+const toChange = (
+  { definition: { id } }: Node,
+  { ts, value, previous, explanation }: Result,
+): TimedChange => ({
+  at: ts,
+  change: { id, value, ts: formatTimestamp(ts), previous, ...(explanation && { explanation }) },
+});
 
 /** Every node after the ones it depends on. The definitions have no cycles. */
 function sortByDependencies(nodes: ReadonlyMap<string, Node>): Node[] {
@@ -292,8 +342,6 @@ function parseTimestamp(text: string): number | null {
 }
 
 const formatTimestamp = (ms: number) => new Date(ms).toISOString();
-
-const copy = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 
 /** JSON with sorted keys: a database may return the same object in another order. */
 function canonicalJson(value: unknown): string {

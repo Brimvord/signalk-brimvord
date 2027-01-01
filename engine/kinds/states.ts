@@ -1,6 +1,6 @@
 import type { StatesDefinition } from '../types.ts';
 import type { Issue, Kind } from './kind.ts';
-import { hold } from './steps.ts';
+import { held } from './steps.ts';
 
 export const states: Kind<StatesDefinition> = {
   accepts: ['number'],
@@ -45,13 +45,17 @@ export const states: Kind<StatesDefinition> = {
     return issues;
   },
 
-  signature: ({ output, params }) => [output.states.map((state) => state.key), params],
+  // maxGapS only affects what is projected from the state.
+  signature: ({ output, params: { maxGapS: _, ...params } }) => [
+    output.states.map((state) => state.key),
+    params,
+  ],
 
-  step({ inputs: [input], output, params }, previous, inputs, ts) {
-    const { thresholds, hysteresis, minDurationS, entryDelayS = {} } = params;
-    const delayS = (state: string | boolean) =>
-      Object.entries(entryDelayS).find(([key]) => key === state)?.[1] ?? minDurationS;
-    return hold(previous, delayS, ts, (current) => {
+  ...held<StatesDefinition>(
+    ({ params: { minDurationS, entryDelayS = {} } }) =>
+      (state) =>
+        Object.entries(entryDelayS).find(([key]) => key === state)?.[1] ?? minDurationS,
+    ({ inputs: [input], output, params: { thresholds, hysteresis } }, current, inputs) => {
       const value = inputs[input!.key];
       if (typeof value !== 'number') return null;
 
@@ -60,6 +64,6 @@ export const states: Kind<StatesDefinition> = {
       while (level < thresholds.length && value >= thresholds[level]!) level++;
       while (known && level > 0 && value < thresholds[level - 1]! - hysteresis) level--;
       return output.states[level]!.key;
-    });
-  },
+    },
+  ),
 };

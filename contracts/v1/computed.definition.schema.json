@@ -253,6 +253,13 @@
         }
       }
     },
+    "maxGapS": {
+      "description": "How long, in seconds, a measurement is used when there is no newer one. After that the input is unknown. For a delay, it only decides what can be assumed before the next measurement.",
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 86400,
+      "default": 600
+    },
     "secondsOutput": {
       "type": "object",
       "required": ["type", "unit"],
@@ -329,7 +336,8 @@
           "type": "object",
           "propertyNames": { "$ref": "#/$defs/key" },
           "additionalProperties": { "$ref": "#/$defs/minDurationS" }
-        }
+        },
+        "maxGapS": { "$ref": "#/$defs/maxGapS" }
       }
     },
     "logicParams": {
@@ -349,7 +357,8 @@
         },
         "minDurationS": { "$ref": "#/$defs/minDurationS" },
         "onDelayS": { "$ref": "#/$defs/onDelayS" },
-        "offDelayS": { "$ref": "#/$defs/offDelayS" }
+        "offDelayS": { "$ref": "#/$defs/offDelayS" },
+        "maxGapS": { "$ref": "#/$defs/maxGapS" }
       },
       "$ref": "#/$defs/delaysOrMinDuration"
     },
@@ -394,7 +403,8 @@
         "expression": { "$ref": "#/$defs/expression" },
         "minDurationS": { "$ref": "#/$defs/minDurationS" },
         "onDelayS": { "$ref": "#/$defs/onDelayS" },
-        "offDelayS": { "$ref": "#/$defs/offDelayS" }
+        "offDelayS": { "$ref": "#/$defs/offDelayS" },
+        "maxGapS": { "$ref": "#/$defs/maxGapS" }
       },
       "$ref": "#/$defs/delaysOrMinDuration"
     },
@@ -407,6 +417,7 @@
         "stateKey": { "$ref": "#/$defs/stateKey" },
         "value": { "$ref": "#/$defs/booleanValue" },
         "period": { "$ref": "#/$defs/period" },
+        "maxGapS": { "$ref": "#/$defs/maxGapS" },
         "outputIntervalS": { "$ref": "#/$defs/outputIntervalS" }
       },
       "oneOf": [{ "required": ["stateKey"] }, { "required": ["value"] }]
@@ -418,6 +429,7 @@
       "properties": {
         "stateKey": { "$ref": "#/$defs/stateKey" },
         "value": { "$ref": "#/$defs/booleanValue" },
+        "maxGapS": { "$ref": "#/$defs/maxGapS" },
         "outputIntervalS": { "$ref": "#/$defs/outputIntervalS" }
       },
       "oneOf": [{ "required": ["stateKey"] }, { "required": ["value"] }]
@@ -428,13 +440,7 @@
       "additionalProperties": false,
       "properties": {
         "period": { "$ref": "#/$defs/period" },
-        "maxGapS": {
-          "description": "The longest time, in seconds, between two measurements that are used together. The time in a longer gap is unknown.",
-          "type": "number",
-          "exclusiveMinimum": 0,
-          "maximum": 86400,
-          "default": 600
-        },
+        "maxGapS": { "$ref": "#/$defs/maxGapS" },
         "outputIntervalS": { "$ref": "#/$defs/outputIntervalS" }
       }
     }

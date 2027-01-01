@@ -15,6 +15,7 @@
   "params": {
     "value": true,
     "period": "last7d",
-    "outputIntervalS": 300
+    "outputIntervalS": 300,
+    "maxGapS": 3600
   }
 }

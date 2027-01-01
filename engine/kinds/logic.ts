@@ -1,9 +1,7 @@
-import type { Condition, ConditionResult, LogicDefinition, Value } from '../types.ts';
-import type { InputType, Issue, Kind } from './kind.ts';
+import type { Condition, ConditionResult, LogicDefinition } from '../types.ts';
+import type { Inputs, InputType, Issue, Kind } from './kind.ts';
 import { all, any, compare, not } from './operators.ts';
-import { delayTo, hold } from './steps.ts';
-
-type Inputs = { readonly [key: string]: Value };
+import { delayTo, held } from './steps.ts';
 
 export const logic: Kind<LogicDefinition> = {
   accepts: ['number', 'boolean', 'state'],
@@ -23,13 +21,16 @@ export const logic: Kind<LogicDefinition> = {
     });
   },
 
-  signature: ({ params }) => params,
+  // maxGapS only affects what is projected from the state.
+  signature: ({ params: { maxGapS: _, ...params } }) => params,
 
-  step: ({ params }, previous, inputs, ts) =>
-    hold(previous, delayTo(params), ts, () => {
+  ...held<LogicDefinition>(
+    ({ params }) => delayTo(params),
+    ({ params }, _current, inputs) => {
       const results = params.conditions.map((condition) => evaluate(condition, inputs));
       return params.combine === 'all' ? all(results) : any(results);
-    }),
+    },
+  ),
 
   explain: ({ params }, inputs) =>
     params.conditions.map((condition, i): ConditionResult => ({

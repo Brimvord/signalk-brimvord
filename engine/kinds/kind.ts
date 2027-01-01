@@ -26,9 +26,24 @@ export interface Issue {
   position?: number;
 }
 
+export type Inputs = { readonly [key: string]: Value };
+
+/** What a kind that depends on time needs besides the inputs. */
+export interface Context {
+  calendar: Calendar;
+  /** The input is assumed, and was not measured. */
+  projected: boolean;
+  /**
+   * Times until the step that must have a value of their own, because an assumed one
+   * was given for them. In order.
+   */
+  samples: readonly number[];
+}
+
 export interface Step {
   /**
-   * Every change of the value, in order of time and never later than the step.
+   * Every change of the value, in order of time and never later than the step. Those
+   * for `samples` are there also when the value is the same.
    * `held` says that a minimum duration passed, so that the change comes from the
    * inputs before this step. `explanation` is used instead of `explain`.
    */
@@ -51,26 +66,37 @@ export interface Kind<D extends AnyDefinition = AnyDefinition> {
   step(
     definition: D,
     previous: { value: Value; memory: Json },
-    inputs: { readonly [key: string]: Value },
+    inputs: Inputs,
     ts: number,
-    calendar: Calendar,
+    context: Context,
+  ): Step;
+
+  // What can be said about the time after the last measurement. It is never saved.
+
+  /**
+   * For kinds with a delay: whether a change that waits has taken effect by `ts`.
+   * `inputsAt` has null for the inputs that were measured too long before.
+   */
+  complete?(
+    definition: D,
+    previous: { value: Value; memory: Json },
+    ts: number,
+    inputsAt: (ts: number, maxGapMs: number) => Inputs,
   ): Step;
   /**
-   * For kinds where the value depends on time: called when it is `ts` and the inputs
-   * are the same. The step can be later than `ts`, if the last one was.
+   * For kinds where the value depends on time: the value at `ts`, when nothing was
+   * measured since. With `force` also when it is not time for a new one.
    */
-  tick?(
+  sample?(
     definition: D,
     previous: { value: Value; memory: Json },
     ts: number,
     calendar: Calendar,
+    force: boolean,
   ): Step;
+
   /** Why the value is what it is, for kinds that can tell. */
-  explain?(
-    definition: D,
-    inputs: { readonly [key: string]: Value },
-    memory: Json,
-  ): Explanation | undefined;
+  explain?(definition: D, inputs: Inputs, memory: Json): Explanation | undefined;
 }
 
 /** A version of the definition format: its schema and the kinds it has. */

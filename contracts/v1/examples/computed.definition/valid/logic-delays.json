@@ -22,6 +22,7 @@
       }
     ],
     "onDelayS": 1800,
-    "offDelayS": 0
+    "offDelayS": 0,
+    "maxGapS": 3600
   }
 }

@@ -23,6 +23,8 @@ const IDLE = 50;
 const KABOLA = { computedId: uuid(1) };
 const heater = kabola({ minDurationS: 0 });
 const burner = (params) => ({ stateKey: 'burner', ...params });
+/** Uses a measurement for as long as possible, for tests of something else. */
+const LONG = { maxGapS: DAY };
 const oslo = (definitions, state) => createEngine(definitions, state, { timeZone: 'Europe/Oslo' });
 
 /** A measurement at an RFC 3339 time. */
@@ -35,7 +37,7 @@ const only = (changes, id) =>
     .map(({ ts, value }) => [(Date.parse(ts) - START) / 1000, value]);
 
 test('duration today starts again at local midnight', () => {
-  const engine = oslo([heater, duration(2, KABOLA, burner({ period: 'today' }))]);
+  const engine = oslo([heater, duration(2, KABOLA, burner({ period: 'today', ...LONG }))]);
   // 23:00 in Oslo is 22:00 UTC in the winter.
   engine.update([power('2026-01-10T22:00:00Z', BURNER)], '2026-01-10T22:00:00Z');
   engine.update([], '2026-01-10T22:59:30Z');
@@ -46,6 +48,7 @@ test('duration today starts again at local midnight', () => {
       value: 0,
       ts: '2026-01-10T23:00:00.000Z',
       previous: 3570,
+      projected: true,
       explanation: { unknownS: 0 },
     },
     {
@@ -53,6 +56,7 @@ test('duration today starts again at local midnight', () => {
       value: 600,
       ts: '2026-01-10T23:10:00.000Z',
       previous: 0,
+      projected: true,
       explanation: { unknownS: 0 },
     },
   ]);
@@ -63,14 +67,15 @@ for (const [name, date, start, hours] of [
   ['ends', '2026-10-25', '2026-10-24T22:00:00Z', 25],
 ]) {
   test(`duration today on the day when daylight saving time ${name} (${date})`, () => {
-    const engine = oslo([heater, duration(2, KABOLA, burner({ period: 'today' }))]);
+    const engine = oslo([heater, duration(2, KABOLA, burner({ period: 'today', ...LONG }))]);
     const midnight = Date.parse(start);
     const iso = (hour) => new Date(midnight + hour * HOUR * 1000).toISOString();
     engine.update([power(iso(-2), BURNER)], iso(-2));
     const resets = [];
     const values = {};
     for (let hour = -1.5; hour <= hours + 1; hour += 0.5) {
-      for (const { value, ts } of engine.update([], iso(hour))) {
+      const measured = hour % 1 === 0 ? [power(iso(hour), BURNER)] : [];
+      for (const { value, ts } of engine.update(measured, iso(hour))) {
         if (value === 0) resets.push(ts);
       }
       values[hour] = valueOf(engine, 2).value;
@@ -83,10 +88,12 @@ for (const [name, date, start, hours] of [
 }
 
 test('the day follows the time zone, which is UTC when none is given', () => {
-  const definitions = [heater, duration(2, KABOLA, burner({ period: 'today' }))];
+  const definitions = [heater, duration(2, KABOLA, burner({ period: 'today', ...LONG }))];
   const value = (options) => {
     const engine = createEngine(definitions, null, options);
-    engine.update([power('2026-06-01T00:00:00Z', BURNER)], '2026-06-01T00:00:00Z');
+    for (const ts of ['2026-06-01T12:00:00Z', '2026-06-01T20:00:00Z']) {
+      engine.update([power(ts, BURNER)], ts);
+    }
     engine.update([], '2026-06-02T06:00:00Z');
     return valueOf(engine, 2).value / HOUR;
   };
@@ -110,8 +117,8 @@ test('last24h and last7d are within 5 minutes of the exact values', () => {
   ]) {
     const engine = createEngine([
       heater,
-      duration(2, KABOLA, burner({ period, outputIntervalS: 0 })),
-      count(3, KABOLA, burner({ period, outputIntervalS: 0 })),
+      duration(2, KABOLA, burner({ period, outputIntervalS: 0, maxGapS: 2 * step })),
+      count(3, KABOLA, burner({ period, outputIntervalS: 0, maxGapS: 2 * step })),
       energy(4, POWER, { period, outputIntervalS: 0, maxGapS: 2 * step }),
     ]);
     const random = randomizer(7);
@@ -161,7 +168,7 @@ test('last24h and last7d are within 5 minutes of the exact values', () => {
 });
 
 test('time_since grows without measurements, and is 0 while the state lasts', () => {
-  const engine = createEngine([heater, timeSince(2, KABOLA, burner())]);
+  const engine = createEngine([heater, timeSince(2, KABOLA, burner(LONG))]);
   engine.update([measure(0, IDLE)], at(0));
   engine.update([], at(1000));
   assert.equal(valueOf(engine, 2).value, null, 'never seen');
@@ -177,7 +184,11 @@ test('time_since grows without measurements, and is 0 while the state lasts', ()
   engine.update([], at(6100));
   assert.deepEqual(valueOf(engine, 2).explanation, { unknownS: 100 });
   assert.equal(valueOf(engine, 2).value, 4000);
-  assert.deepEqual(only(engine.update([measure(6200, BURNER)], at(6200)), 2), [[6200, 0]]);
+  // The value at 6100 was assumed, and is now confirmed.
+  assert.deepEqual(only(engine.update([measure(6200, BURNER)], at(6200)), 2), [
+    [6100, 4000],
+    [6200, 0],
+  ]);
   assert.deepEqual(valueOf(engine, 2).explanation, { unknownS: 0 });
 });
 
@@ -201,9 +212,9 @@ test('count has the changes into the state', () => {
 test('duration, count and time_since follow true or false', () => {
   const engine = createEngine([
     logic(1, { x: POWER }, [{ input: 'x', op: 'gt', value: 5 }]),
-    duration(2, KABOLA, { value: false, period: 'last24h' }),
-    count(3, KABOLA, { value: true, period: 'last24h' }),
-    timeSince(4, KABOLA, { value: true }),
+    duration(2, KABOLA, { value: false, period: 'last24h', ...LONG }),
+    count(3, KABOLA, { value: true, period: 'last24h', ...LONG }),
+    timeSince(4, KABOLA, { value: true, ...LONG }),
   ]);
   engine.update([measure(0, 0), measure(100, 9), measure(300, 0)], at(300));
   engine.update([], at(1000));
@@ -247,9 +258,9 @@ test('energy uses the trapezoidal rule, and not gaps longer than maxGapS', () =>
 test('unknown time is in the explanation, and not in the value', () => {
   const engine = oslo([
     heater,
-    duration(2, KABOLA, burner({ period: 'today' })),
-    count(3, KABOLA, burner({ period: 'today' })),
-    energy(4, POWER, { period: 'today', maxGapS: 3600 }),
+    duration(2, KABOLA, burner({ period: 'today', ...LONG })),
+    count(3, KABOLA, burner({ period: 'today', ...LONG })),
+    energy(4, POWER, { period: 'today', ...LONG }),
   ]);
   // From local midnight: one hour before the first measurement, one with the burner,
   // half an hour unknown, and half an hour with the burner.
@@ -314,35 +325,6 @@ test('measurements also move the values that depend on other signals', () => {
   assert.deepEqual(only(engine.update([measure(100, 1, other)], at(9000)), 2), [[100, 90]]);
 });
 
-test('delayed measurements are counted at the time they were made', () => {
-  const definitions = [
-    heater,
-    duration(2, KABOLA, burner({ period: 'last24h' })),
-    count(3, KABOLA, burner({ period: 'last24h' })),
-    timeSince(4, KABOLA, burner()),
-    energy(5, POWER, { period: 'last24h' }),
-  ];
-  const delayed = createEngine(definitions);
-  delayed.update([measure(0, BURNER)], at(0));
-  for (let s = 60; s <= 7200; s += 60) delayed.update([], at(s));
-  assert.equal(valueOf(delayed, 2).value, 7200);
-
-  const measurements = [];
-  for (let s = 300; s <= 7200; s += 300) measurements.push(measure(s, s % 1500 ? IDLE : BURNER));
-  const direct = createEngine(definitions);
-  direct.update([measure(0, BURNER), ...measurements], at(7200));
-  const changes = delayed.update(measurements, at(7200));
-  // One correction for each, and not one for every change that was missed.
-  assert.deepEqual(only(changes, 2), [[7200, 1500]]);
-  assert.deepEqual(only(changes, 3), [[7200, 4]]);
-  delayed.update([], at(7300));
-  direct.update([], at(7300));
-  assert.deepEqual(
-    delayed.current().map(({ value, explanation }) => [value, explanation]),
-    direct.current().map(({ value, explanation }) => [value, explanation]),
-  );
-});
-
 test('logic can use time_since, and duration the result of that', () => {
   const engine = createEngine([
     duration(4, { computedId: uuid(3) }, { value: true, period: 'last24h' }),
@@ -352,18 +334,17 @@ test('logic can use time_since, and duration the result of that', () => {
   ]);
   engine.update([measure(0, BURNER), measure(60, IDLE)], at(60));
   const changes = [];
-  for (let s = 120; s <= 960; s += 60) changes.push(...engine.update([], at(s)));
-  assert.deepEqual(only(changes, 3), [[660, true]]);
-  assert.equal(valueOf(engine, 4).value, 300);
-  assert.deepEqual(only(engine.update([measure(970, BURNER)], at(970)), 3), [[970, false]]);
-});
-
-test('an empty update changes nothing for the other kinds', () => {
-  const engine = createEngine([kabola()]);
-  engine.update([measure(0, 0), measure(10, 50)], at(10));
-  const before = engine.getState();
-  assert.deepEqual(engine.update([], at(9000)), []);
-  assert.deepEqual(engine.getState(), before);
+  for (let s = 120; s <= 960; s += 60) {
+    changes.push(...engine.update(s === 300 ? [measure(s, IDLE)] : [], at(s)));
+  }
+  // After 900 the last measurement is too old to say how long ago it was.
+  assert.deepEqual(only(changes, 3), [
+    [660, true],
+    [900, null],
+  ]);
+  assert.equal(valueOf(engine, 4).value, 240);
+  const late = engine.update([measure(970, BURNER)], at(970));
+  assert.deepEqual(only(late, 3).at(-1), [970, false]);
 });
 
 test('a restart in the middle of a period gives the same as none', () => {
@@ -372,7 +353,13 @@ test('a restart in the middle of a period gives the same as none', () => {
     count(20 + i, KABOLA, burner({ period })),
     energy(30 + i, POWER, { period }),
   ]);
-  definitions.push(heater, timeSince(40, KABOLA, burner()));
+  const waits = { onDelayS: 900, offDelayS: 0 };
+  const conditions = [{ input: 'kabola', op: 'is', value: 'burner', not: true }];
+  definitions.push(
+    heater,
+    timeSince(40, KABOLA, burner()),
+    logic(41, { kabola: KABOLA }, conditions, waits),
+  );
   const run = (restart) => {
     const random = randomizer(3);
     let engine = oslo(definitions);
@@ -384,7 +371,9 @@ test('a restart in the middle of a period gives the same as none', () => {
         engine = oslo(definitions, saved);
       }
       const value = [IDLE, BURNER, 812.7, null][random(4)];
-      changes.push(...engine.update(random(3) ? [measure(s, value)] : [], at(s)));
+      // Some are delayed until after an empty update.
+      const late = random(4) * 300;
+      changes.push(...engine.update(random(3) ? [measure(s - late, value)] : [], at(s)));
     }
     return { changes, state: engine.getState() };
   };
@@ -434,4 +423,37 @@ test('too large powers are unknown, and do not destroy the state', () => {
   engine.update([], at(300));
   assert.ok(Number.isFinite(valueOf(engine, 1).value) || valueOf(engine, 1).value === null);
   assert.deepEqual(JSON.parse(JSON.stringify(engine.getState())), engine.getState());
+});
+
+test('the time after maxGapS without a measurement is unknown', () => {
+  const definitions = (params) => [
+    heater,
+    duration(2, KABOLA, burner({ period: 'last24h', ...params })),
+    count(3, KABOLA, burner({ period: 'last24h', ...params })),
+    timeSince(4, KABOLA, burner(params)),
+  ];
+  const known = (engine, id) => DAY - valueOf(engine, id).explanation.unknownS;
+  for (const [params, gap] of [
+    [{}, 600],
+    [{ maxGapS: 100 }, 100],
+  ]) {
+    const engine = createEngine(definitions(params));
+    engine.update([measure(0, BURNER)], at(0));
+    const changes = engine.update([], at(5000));
+    assert.deepEqual(
+      [valueOf(engine, 2).value, known(engine, 2), known(engine, 3)],
+      [gap, gap, gap],
+    );
+    assert.deepEqual(only(changes, 4), [[gap, null]]);
+
+    // The same when the next measurement is saved, without any empty update.
+    const saved = createEngine(definitions(params));
+    for (const target of [engine, saved]) {
+      target.update([measure(0, BURNER), measure(5000, IDLE), measure(5060, IDLE)], at(5060));
+      assert.deepEqual([valueOf(target, 2).value, known(target, 2)], [gap, gap + 60]);
+      assert.equal(known(target, 3), gap + 60);
+      const { value, explanation } = valueOf(target, 4);
+      assert.deepEqual([value, explanation], [5060 - gap, { unknownS: 5000 - gap }]);
+    }
+  }
 });

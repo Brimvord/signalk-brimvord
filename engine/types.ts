@@ -24,6 +24,7 @@ export interface StatesDefinition {
     minDurationS: number;
     /** By the key of a state. Used instead of minDurationS for a change to it. */
     entryDelayS?: { [state: string]: number };
+    maxGapS?: number;
   };
 }
 
@@ -56,6 +57,7 @@ export interface Delays {
   onDelayS?: number;
   /** Delay to false. */
   offDelayS?: number;
+  maxGapS?: number;
 }
 
 export interface LogicDefinition {
@@ -107,6 +109,8 @@ interface TimedDefinition<K extends string, Unit extends string, Params> {
   params: Params & {
     /** The least time between changes that only come from time passing. 60 by default. */
     outputIntervalS?: number;
+    /** How long a measurement is used when there is no newer one. 600 by default. */
+    maxGapS?: number;
   };
 }
 
@@ -128,15 +132,7 @@ export type TimeSinceDefinition = TimedDefinition<'time_since', 's', FollowedSta
 export type CountDefinition = TimedDefinition<'count', '', FollowedState & { period: Period }>;
 
 /** Joules from a power in watts. */
-export type EnergyDefinition = TimedDefinition<
-  'energy',
-  'J',
-  {
-    period: Period;
-    /** The time in longer gaps between measurements is unknown. 600 by default. */
-    maxGapS?: number;
-  }
->;
+export type EnergyDefinition = TimedDefinition<'energy', 'J', { period: Period }>;
 
 export type ComputedDefinition =
   | StatesDefinition
@@ -188,7 +184,13 @@ export interface Change {
   value: Value;
   /** When the value changed, in UTC. */
   ts: string;
+  /** The value before. The same as `value` when an assumed change is confirmed or taken back. */
   previous: Value;
+  /**
+   * The change is assumed from the last measurements. It is followed by another one
+   * with the same `ts` when there are newer ones, or if it turns out to be different.
+   */
+  projected?: true;
   /** Why the value changed. Only for "logic" and the kinds that depend on time. */
   explanation?: Explanation;
 }
@@ -198,6 +200,8 @@ export interface CurrentValue {
   value: Value;
   /** When the value last changed, in UTC. null until the first change. */
   ts: string | null;
+  /** The value is assumed from the last measurements. */
+  projected?: true;
   /**
    * For "logic", what the latest inputs give. For the kinds that depend on time, what
    * belongs to the value, once there has been a measurement.
@@ -249,11 +253,22 @@ export interface SavedComputed {
   inputs: { [key: string]: { value: Value; ts: number } };
   /** Belongs to the kind, for example a pending change. */
   memory: Json;
+  /** The assumed changes that were given and can still be corrected, in order. */
+  projected?: [ts: number, value: Value][];
+}
+
+export interface Horizon {
+  /** For the values that depend on time. */
+  timed: number;
+  /** For delays: the latest `now` with an empty list. null when there was none. */
+  delays: number | null;
 }
 
 /** Plain JSON. Treat it as opaque: store it and pass it back to createEngine. */
 export interface EngineState {
   version: 1;
+  /** The time that values are assumed until. */
+  horizon?: Horizon;
   computed: { [id: string]: SavedComputed };
 }
 
@@ -263,7 +278,7 @@ export interface EngineOptions {
 }
 
 export interface Engine {
-  /** An empty list moves the values that depend on time to `now`. */
+  /** An empty list gives what can be assumed until `now`. */
   update(measurements: readonly Measurement[], now: string): Change[];
   current(): CurrentValue[];
   getState(): EngineState;
