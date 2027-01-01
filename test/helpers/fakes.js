@@ -18,6 +18,19 @@ class FakeClock {
   }
 }
 
+/** Whether a subscription covers a path. A path can end with a wildcard. */
+const matches = ({ paths }, valuePath) =>
+  paths.some((p) => (p.endsWith('*') ? valuePath.startsWith(p.slice(0, -1)) : p === valuePath));
+
+/** Every [path, node] with a value. */
+function* leaves(node, parent = '') {
+  for (const [key, child] of Object.entries(node)) {
+    if (typeof child !== 'object' || child === null || key === 'value' || key === 'meta') continue;
+    if (child.$source) yield [parent + key, child];
+    yield* leaves(child, `${parent}${key}.`);
+  }
+}
+
 /** The parts of the Signal K server that the plugin uses. */
 class FakeApp {
   selfId = SELF_ID;
@@ -28,18 +41,21 @@ class FakeApp {
   statuses = [];
   errors = [];
   debugs = [];
-  subscribed = [];
+  subscriptions = [];
 
   constructor() {
     this.dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'brimvord-test-'));
     this.subscriptionmanager = {
       subscribe: (command, unsubscribes, _onError, onDelta) => {
-        this.subscribed = command.subscribe.map((s) => s.path);
-        this.onDelta = onDelta;
+        const subscription = { paths: command.subscribe.map((s) => s.path), onDelta };
+        this.subscriptions.push(subscription);
         unsubscribes.push(() => {
-          this.subscribed = [];
-          this.onDelta = undefined;
+          this.subscriptions = this.subscriptions.filter((other) => other !== subscription);
         });
+        // Signal K starts by passing on the values it has.
+        for (const [valuePath, node] of leaves(this.vessels[SELF_ID])) {
+          if (matches(subscription, valuePath)) onDelta(this.toDelta(valuePath, node));
+        }
       },
     };
   }
@@ -57,6 +73,11 @@ class FakeApp {
   error = (message) => this.errors.push(message);
   debug = (message) => this.debugs.push(message);
 
+  /** The paths subscribed to. */
+  get subscribed() {
+    return this.subscriptions.flatMap(({ paths }) => paths);
+  }
+
   get status() {
     return this.statuses.at(-1);
   }
@@ -67,11 +88,16 @@ class FakeApp {
     let node = this.vessels[SELF_ID];
     for (const key of keys) node = node[key] ??= {};
     Object.assign(node, { value, $source: source, timestamp });
-    if (!this.subscribed.includes(valuePath)) return;
-    this.onDelta({
+    for (const subscription of this.subscriptions) {
+      if (matches(subscription, valuePath)) subscription.onDelta(this.toDelta(valuePath, node));
+    }
+  }
+
+  toDelta(valuePath, { value, $source, timestamp }) {
+    return {
       context: this.selfContext,
-      updates: [{ $source: source, timestamp, values: [{ path: valuePath, value }] }],
-    });
+      updates: [{ $source, timestamp, values: [{ path: valuePath, value }] }],
+    };
   }
 
   remove() {

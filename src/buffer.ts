@@ -9,22 +9,71 @@ import {
   BUFFER_MAX_MEMORY_ITEMS,
   MAX_BATCH_ITEMS,
   MAX_BODY_BYTES,
+  NOTIFICATION_BUFFER_MAX_BYTES,
 } from './constants';
-import type { Dropped, IngestRequest, Measurement, Position } from './contract';
+import type { Dropped, Measurement, Notification, Position } from './contract';
 import { type Storage, writeFileAtomic } from './storage';
 
 const gunzipAsync = promisify(gunzip);
 
-export type Item =
+export type IngestItem =
   { kind: 'measurement'; data: Measurement } | { kind: 'position'; data: Position };
+export type NotificationItem = { kind: 'notification'; data: Notification };
+export type Item = IngestItem | NotificationItem;
+
+/** The lists of items in a batch. */
+export type IngestContent = { measurements: Measurement[]; positions: Position[] };
+export type NotificationContent = { notifications: Notification[] };
+export type BatchContent = IngestContent | NotificationContent;
 
 /** Exactly what is stored in a segment file. `sent_at` is set on the first attempt. */
-type StoredBatch = Omit<IngestRequest, 'v' | 'sent_at'> & { sent_at?: string };
+type StoredBatch<C> = C & { batch_id: string; sent_at?: string; dropped?: Dropped };
 
-export interface Batch extends StoredBatch {
+export type Batch<C> = StoredBatch<C> & {
   /** The file the batch came from, if it was read from disk. */
   segment?: Segment;
+};
+
+/** What differs between the kinds of data that are buffered. Each has its own buffer. */
+export interface BufferFormat<I extends Item, C extends BatchContent> {
+  /** Name of the directory with the segments. */
+  dir: string;
+  /** Where losses that are not reported yet are saved. */
+  droppedKey: 'dropped' | 'droppedNotifications';
+  maxBytes: number;
+  /** Count the age from when a segment is written, for items that can be old when they are added. */
+  ageFromWrite: boolean;
+  toContent(items: I[]): C;
+  toItems(content: C): I[];
 }
+
+export const ingestFormat: BufferFormat<IngestItem, IngestContent> = {
+  dir: 'buffer',
+  droppedKey: 'dropped',
+  maxBytes: BUFFER_MAX_BYTES,
+  ageFromWrite: false,
+  toContent(items) {
+    const content: IngestContent = { measurements: [], positions: [] };
+    for (const item of items) {
+      if (item.kind === 'measurement') content.measurements.push(item.data);
+      else content.positions.push(item.data);
+    }
+    return content;
+  },
+  toItems: (content) => [
+    ...content.measurements.map((data): IngestItem => ({ kind: 'measurement', data })),
+    ...content.positions.map((data): IngestItem => ({ kind: 'position', data })),
+  ],
+};
+
+export const notificationFormat: BufferFormat<NotificationItem, NotificationContent> = {
+  dir: 'buffer-notifications',
+  droppedKey: 'droppedNotifications',
+  maxBytes: NOTIFICATION_BUFFER_MAX_BYTES,
+  ageFromWrite: true,
+  toContent: (items) => ({ notifications: items.map((item) => item.data) }),
+  toItems: (content) => content.notifications.map((data) => ({ kind: 'notification', data })),
+};
 
 /** A batch on disk. Everything needed to enforce the limits is in the file name. */
 interface Segment {
@@ -40,12 +89,13 @@ interface Segment {
 
 const SEGMENT_NAME = /^(\d+)_(\d+)_(\d+)_(\d+)_(\d+)_(\d+)\.json\.gz$/;
 
-const size = (batch: StoredBatch) => batch.measurements.length + batch.positions.length;
-
-export interface BufferOptions {
+export interface BufferOptions<I extends Item, C extends BatchContent> {
+  format: BufferFormat<I, C>;
   storage: Storage;
   now: () => number;
   logError: (msg: string) => void;
+  /** Segments were dropped because of their age or the space they take. */
+  onEvicted?: () => void;
   maxAgeMs?: number;
   maxBytes?: number;
   maxMemoryItems?: number;
@@ -55,10 +105,10 @@ export interface BufferOptions {
  * Unsent items. They live in memory and are written to disk only by `spill`,
  * as compressed segments of one batch each.
  */
-export class DataBuffer {
-  private queue: Item[] = [];
+export class DataBuffer<I extends Item, C extends BatchContent> {
+  private queue: I[] = [];
   /** The batch being sent or waiting for a retry. Its id and content never change. */
-  private held: Batch | null = null;
+  private held: Batch<C> | null = null;
   private segments: Segment[] = [];
   private nextSeq = 1;
   /** Losses not yet attached to a batch. */
@@ -68,17 +118,17 @@ export class DataBuffer {
   private readonly maxBytes: number;
   private readonly maxMemoryItems: number;
 
-  constructor(private readonly options: BufferOptions) {
-    this.dir = options.storage.bufferDir;
+  constructor(private readonly options: BufferOptions<I, C>) {
+    this.dir = options.storage.makeDir(options.format.dir);
     this.maxAgeMs = options.maxAgeMs ?? BUFFER_MAX_AGE_MS;
-    this.maxBytes = options.maxBytes ?? BUFFER_MAX_BYTES;
+    this.maxBytes = options.maxBytes ?? options.format.maxBytes;
     this.maxMemoryItems = options.maxMemoryItems ?? BUFFER_MAX_MEMORY_ITEMS;
-    this.dropped = options.storage.get('dropped');
+    this.dropped = options.storage.get(options.format.droppedKey);
     this.load();
     this.enforceLimits();
   }
 
-  add(item: Item): void {
+  add(item: I): void {
     this.queue.push(item);
     if (this.queue.length > this.maxMemoryItems) {
       // Drop a tenth at a time instead of one item per new item.
@@ -93,7 +143,10 @@ export class DataBuffer {
 
   /** Items that would be lost if the process stopped now. */
   get inMemory(): number {
-    return this.queue.length + (this.held && !this.held.segment ? size(this.held) : 0);
+    return (
+      this.queue.length +
+      (this.held && !this.held.segment ? this.options.format.toItems(this.held).length : 0)
+    );
   }
 
   get stored(): number {
@@ -109,7 +162,7 @@ export class DataBuffer {
    * `flush` is set, else the oldest segment on disk. New items go before stored
    * ones so that the latest values stay current while a backlog is sent.
    */
-  async next(flush: boolean): Promise<Batch | null> {
+  async next(flush: boolean): Promise<Batch<C> | null> {
     this.enforceLimits();
     if (!this.held && flush) this.held = this.takeFromQueue();
     while (!this.held && this.segments.length > 0) this.held = await this.read(this.segments[0]);
@@ -136,7 +189,7 @@ export class DataBuffer {
     const batch = this.release();
     if (!batch) return;
     if (batch.segment) this.removeSegment(batch.segment);
-    const items = toItems(batch);
+    const items = this.options.format.toItems(batch);
     this.mergeDropped(batch.dropped);
     this.recordLoss(items.length, oldest(items));
   }
@@ -145,14 +198,14 @@ export class DataBuffer {
   split(): void {
     const batch = this.held;
     if (!batch) return;
-    if (size(batch) < 2) return this.discard();
+    if (this.options.format.toItems(batch).length < 2) return this.discard();
     this.release();
     this.mergeDropped(batch.dropped);
-    const items = toItems(batch);
+    const items = this.options.format.toItems(batch);
     const middle = Math.ceil(items.length / 2);
     const halves = [items.slice(0, middle), items.slice(middle)];
     // The halves go to disk because only one batch at a time is held in memory.
-    if (halves.every((half) => this.write(toBatch(half)))) {
+    if (halves.every((half) => this.write(this.toBatch(half)))) {
       if (batch.segment) this.removeSegment(batch.segment);
     } else if (!batch.segment) {
       this.recordLoss(items.length, oldest(items));
@@ -166,7 +219,7 @@ export class DataBuffer {
     while (this.queue.length > 0) {
       const batch = this.takeFromQueue();
       if (batch && !this.write(batch)) {
-        this.queue = [...toItems(batch), ...this.queue];
+        this.queue = [...this.options.format.toItems(batch), ...this.queue];
         break;
       }
     }
@@ -174,13 +227,17 @@ export class DataBuffer {
     this.saveDropped();
   }
 
-  private release(): Batch | null {
+  private toBatch(items: I[]): Batch<C> {
+    return { batch_id: randomUUID(), ...this.options.format.toContent(items) } as Batch<C>;
+  }
+
+  private release(): Batch<C> | null {
     const batch = this.held;
     this.held = null;
     return batch;
   }
 
-  private takeFromQueue(): Batch | null {
+  private takeFromQueue(): Batch<C> | null {
     if (this.queue.length === 0) return null;
     let bytes = 0;
     let count = 0;
@@ -189,7 +246,7 @@ export class DataBuffer {
       if (bytes > MAX_BODY_BYTES && count > 0) break;
       count++;
     }
-    return toBatch(this.queue.splice(0, count));
+    return this.toBatch(this.queue.splice(0, count));
   }
 
   private load(): void {
@@ -218,14 +275,13 @@ export class DataBuffer {
     this.segments.sort((a, b) => a.seq - b.seq);
   }
 
-  private async read(segment: Segment): Promise<Batch | null> {
+  private async read(segment: Segment): Promise<Batch<C> | null> {
     try {
       const data = await gunzipAsync(await fs.promises.readFile(segment.file));
-      const batch = JSON.parse(data.toString('utf8')) as StoredBatch;
-      if (!Array.isArray(batch.measurements) || !Array.isArray(batch.positions)) {
-        throw new TypeError('not a batch');
-      }
-      return { ...batch, segment };
+      const batch = JSON.parse(data.toString('utf8')) as StoredBatch<C>;
+      // Throws if it is not a batch.
+      this.options.format.toItems(batch);
+      return Object.assign(batch, { segment });
     } catch (err) {
       this.options.logError(`Dropped an unreadable buffer file: ${(err as Error).name}`);
       this.evict(segment);
@@ -234,11 +290,15 @@ export class DataBuffer {
     }
   }
 
-  private write(batch: Batch): boolean {
+  private write(batch: Batch<C>): boolean {
     const { segment: _segment, ...stored } = batch;
-    const times = toItems(batch).map((item) => Math.max(0, Date.parse(item.data.ts)));
+    const times = this.options.format
+      .toItems(batch)
+      .map((item) => Math.max(0, Date.parse(item.data.ts)));
     const first = times.reduce((a, b) => Math.min(a, b), Infinity);
-    const last = times.reduce((a, b) => Math.max(a, b), 0);
+    const last = this.options.format.ageFromWrite
+      ? this.options.now()
+      : times.reduce((a, b) => Math.max(a, b), 0);
     const dropped = batch.dropped;
     const seq = this.nextSeq++;
     const name = [
@@ -275,7 +335,10 @@ export class DataBuffer {
       this.evict(this.segments[0]);
       evicted = true;
     }
-    if (evicted) this.saveDropped();
+    if (evicted) {
+      this.saveDropped();
+      this.options.onEvicted?.();
+    }
   }
 
   private evict(segment: Segment): void {
@@ -307,7 +370,9 @@ export class DataBuffer {
   /** Persists every unreported loss that is not already stored inside a segment. */
   private saveDropped(): void {
     const attached = this.held?.segment?.dropped ? undefined : this.held?.dropped;
-    this.options.storage.set({ dropped: merge(this.dropped, attached) });
+    this.options.storage.set({
+      [this.options.format.droppedKey]: merge(this.dropped, attached),
+    });
   }
 }
 
@@ -315,22 +380,6 @@ function merge(a: Dropped | undefined, b: Dropped | undefined): Dropped | undefi
   if (!a || !b) return a ?? b;
   const since = Date.parse(a.since) <= Date.parse(b.since) ? a.since : b.since;
   return { count: a.count + b.count, since };
-}
-
-function toBatch(items: Item[]): Batch {
-  const batch: Batch = { batch_id: randomUUID(), measurements: [], positions: [] };
-  for (const item of items) {
-    if (item.kind === 'measurement') batch.measurements.push(item.data);
-    else batch.positions.push(item.data);
-  }
-  return batch;
-}
-
-function toItems(batch: StoredBatch): Item[] {
-  return [
-    ...batch.measurements.map((data): Item => ({ kind: 'measurement', data })),
-    ...batch.positions.map((data): Item => ({ kind: 'position', data })),
-  ];
 }
 
 function oldest(items: Item[]): string {

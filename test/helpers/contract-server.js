@@ -25,6 +25,9 @@ class ContractServer {
   positions = new Map();
   catalog = new Map();
   dropped = [];
+  /** Every notification received, in order. */
+  notifications = [];
+  droppedNotifications = [];
   duplicates = 0;
   /** Called first for each request. May return { status, code, headers } to fail it. */
   intercept = () => undefined;
@@ -92,6 +95,12 @@ class ContractServer {
     if (route === 'POST /v1/catalog') {
       return this.updateCatalog(this.parse('catalog.request', req, body));
     }
+    if (route === 'POST /v1/notifications') {
+      if (this.config.features?.notifications !== true) {
+        this.violations.push('notifications without features.notifications');
+      }
+      return this.notify(this.parse('notifications.request', req, body));
+    }
     this.violations.push(`unknown endpoint ${route}`);
     return { status: 404, code: 'not_found' };
   }
@@ -132,6 +141,14 @@ class ContractServer {
     for (const p of request.positions) store(this.positions, p.ts, p);
     const data = { accepted, duplicates: items - accepted, rejected: [] };
     return { status: 200, schema: 'ingest.response', data };
+  }
+
+  notify(request) {
+    if (!request) return { status: 400, code: 'invalid_request' };
+    this.notifications.push(...request.notifications);
+    if (request.dropped) this.droppedNotifications.push(request.dropped);
+    const data = { accepted: request.notifications.length, duplicates: 0, rejected: [] };
+    return { status: 200, schema: 'notifications.response', data };
   }
 
   updateCatalog(request) {

@@ -66,6 +66,13 @@ function createPlugin(app: SignalKApp) {
           description:
             'Create a code in the Brimvord portal and enter it here within 10 minutes, for example ABCD-1234. It is removed when it has been used.',
         },
+        sendNotifications: {
+          type: 'boolean',
+          title: 'Send notifications from Signal K',
+          description:
+            'Shows notifications and alarms from Signal K in Brimvord too, when Brimvord supports it.',
+          default: true,
+        },
         advanced: {
           type: 'object',
           title: 'Advanced',

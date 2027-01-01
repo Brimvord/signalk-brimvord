@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { DataBuffer } = require('../dist/buffer');
+const { DataBuffer, ingestFormat, notificationFormat } = require('../dist/buffer');
 const { Storage } = require('../dist/storage');
 
 const HOUR = 3_600_000;
@@ -27,7 +27,7 @@ afterEach(() => fs.rmSync(dir, { recursive: true, force: true }));
 function open(options = {}) {
   const logError = (msg) => errors.push(msg);
   const storage = new Storage(dir, logError);
-  return new DataBuffer({ storage, now: () => now, logError, ...options });
+  return new DataBuffer({ format: ingestFormat, storage, now: () => now, logError, ...options });
 }
 
 const item = (ts = now, value = 1) => ({
@@ -251,4 +251,28 @@ test('without a writable disk the data stays in memory up to a limit', async () 
   fill(buffer, 60);
   assert.ok(buffer.total <= 100);
   assert.equal((await buffer.next(true)).dropped.count, 110 - buffer.total);
+});
+
+test('notifications have their own files, and their age counts from when they were stored', async () => {
+  let evicted = 0;
+  const options = { format: notificationFormat, onEvicted: () => evicted++ };
+  let buffer = open(options);
+  const ts = new Date(START - 30 * DAY).toISOString();
+  buffer.add({ kind: 'notification', data: { path: 'notifications.a', ts } });
+  buffer.spill();
+  assert.ok(!fs.existsSync(path.join(dir, 'buffer')));
+  assert.equal(fs.readdirSync(path.join(dir, 'buffer-notifications')).length, 1);
+
+  now += 6 * DAY;
+  buffer = open(options);
+  assert.equal((await buffer.next(false)).notifications[0].path, 'notifications.a');
+  assert.equal(evicted, 0);
+  now += 2 * DAY;
+  assert.equal(await buffer.next(false), null);
+  assert.equal(evicted, 1);
+  buffer.add({ kind: 'notification', data: { path: 'notifications.b', ts } });
+  assert.deepEqual((await buffer.next(true)).dropped, { count: 1, since: ts });
+  const measurements = open();
+  fill(measurements, 1);
+  assert.equal((await measurements.next(true)).dropped, undefined);
 });

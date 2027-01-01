@@ -27,6 +27,9 @@ const PLUGIN_EXPORTS = {
   catalogRequest: 'catalog.request.schema.json',
   catalogSignal: 'catalog.request.schema.json#/$defs/signal',
   catalogResponse: 'catalog.response.schema.json',
+  notificationsRequest: 'notifications.request.schema.json',
+  notification: 'notifications.request.schema.json#/$defs/notification',
+  notificationsResponse: 'notifications.response.schema.json',
   configResponse: 'config.response.schema.json',
   error: 'error.schema.json',
 };

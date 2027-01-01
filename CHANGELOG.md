@@ -2,8 +2,12 @@
 
 This project follows [Semantic Versioning](https://semver.org).
 
-## Unreleased
+## 0.2.0
 
+- Sends notifications from Signal K (`notifications.*`) to Brimvord when they are set, changed or removed, and all active ones at startup. They are stored locally during an outage, like measurements. This requires that Brimvord supports it, and nothing is sent until then.
+- New setting **Send notifications from Signal K**, on by default.
+- The status shows how many notifications were sent in the last hour, and whether Brimvord supports them.
+- Contract v1 has a new endpoint, `POST /v1/notifications`, and `features.notifications` in the configuration.
 - Added an engine for computed data points, with the kind `states`, and the format of the definitions in contract v1. The plugin does not use it yet.
 - The engine has four more kinds: `logic` (true or false from conditions, with an explanation of the result), `sum`, `difference` and `expression` (a small expression language). Definitions of the kind `states` work as before.
 - A computed data point now also starts again when one that it uses was changed, instead of keeping a result from the old definition.

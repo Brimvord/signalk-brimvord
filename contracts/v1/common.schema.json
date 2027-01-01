@@ -32,6 +32,19 @@
       "description": "A Signal K value in SI units, as Signal K delivers it.",
       "type": ["number", "boolean", "string", "object"]
     },
+    "dropped": {
+      "description": "Items discarded from the onboard buffer and not yet reported. Reported once.",
+      "type": "object",
+      "required": ["count", "since"],
+      "additionalProperties": false,
+      "properties": {
+        "count": { "type": "integer", "minimum": 1 },
+        "since": {
+          "description": "Timestamp of the oldest discarded item.",
+          "$ref": "#/$defs/timestamp"
+        }
+      }
+    },
     "radians": {
       "description": "Angle in radians, 0 <= x < 2π.",
       "type": "number",

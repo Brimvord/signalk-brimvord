@@ -1,0 +1,10 @@
+{
+  "accepted": 1,
+  "duplicates": 0,
+  "rejected": [
+    {
+      "index": 1,
+      "reason": "ts is in the future"
+    }
+  ]
+}

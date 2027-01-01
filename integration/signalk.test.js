@@ -35,23 +35,11 @@ after(async () => {
   signalk.remove();
 });
 
-/** Waits for a condition, and fails with the server log if it never holds. */
-async function until(what, condition, seconds = 60) {
-  const deadline = Date.now() + seconds * 1000;
-  while (!(await condition())) {
-    if (Date.now() > deadline) assert.fail(`Timeout: ${what}\n${signalk.log}`);
-    await sleep(200);
-  }
-}
-
-const untilStatus = (expected) =>
-  until(`status ${expected}`, async () => expected.test(await signalk.status()));
-
 const sent = (signalPath) => [...api.measurements.values()].filter((m) => m.path === signalPath);
 const catalogOf = (signalPath) => [...api.catalog.values()].filter((s) => s.path === signalPath);
 
 test('pairs, and keeps the token out of settings and logs', async () => {
-  await until('pairing', () => api.count('/v1/config', 200) > 0);
+  await signalk.until('pairing', () => api.count('/v1/config', 200) > 0);
   assert.equal(api.agent.signalk_version, '2.27.0');
   const options = JSON.parse(fs.readFileSync(signalk.optionsFile, 'utf8'));
   assert.deepEqual(options, {
@@ -61,11 +49,11 @@ test('pairs, and keeps the token out of settings and logs', async () => {
   const token = path.join(signalk.dataDir, 'token');
   assert.equal(fs.readFileSync(token, 'utf8'), api.token);
   assert.equal(fs.statSync(token).mode & 0o777, 0o600);
-  await untilStatus(/^Connected – no signals selected/);
+  await signalk.untilStatus(/^Connected – no signals selected/);
 });
 
 test('sends a catalog with metadata from both Victron and NMEA 2000', async () => {
-  await until('catalog', () => api.catalog.size > 0);
+  await signalk.until('catalog', () => api.catalog.size > 0);
   const [battery] = catalogOf('electrical.batteries.279.capacity.stateOfCharge');
   assert.equal(battery.units, 'ratio');
   assert.equal(battery.displayName, 'House battery');
@@ -86,8 +74,11 @@ test('sends the selected signals, each in its own way', async () => {
   }));
   signals.push({ path: 'navigation.position', source: VICTRON_GPS, level: 'history' });
   api.setConfig({ signals });
-  await until('three batches of fast values', () => sent(POWER).length >= 3, 90);
-  await until('shore power off and on', () => new Set(sent(SHORE).map((m) => m.value)).size === 2);
+  await signalk.until('three batches of fast values', () => sent(POWER).length >= 3, 90);
+  await signalk.until(
+    'shore power off and on',
+    () => new Set(sent(SHORE).map((m) => m.value)).size === 2,
+  );
 
   const times = sent(POWER).map((m) => Date.parse(m.ts));
   for (let i = 2; i < times.length; i++) {
@@ -104,14 +95,14 @@ test('sends the selected signals, each in its own way', async () => {
   const change = sent(SHORE)[1];
   const batch = api.batches.find((b) => b.measurements.some((m) => m.ts === change.ts));
   assert.ok(batch.receivedAt - Date.parse(change.ts) < 3000, 'on/off values are sent at once');
-  await untilStatus(/^Connected – last sent \d+ s ago$/);
+  await signalk.untilStatus(/^Connected – last sent \d+ s ago\. Notifications: not supported/);
 });
 
 test('an outage with a restart of Signal K loses nothing', async () => {
   const before = sent(POWER).length;
   const start = Date.now();
   api.intercept = () => ({ hangUp: true });
-  await untilStatus(/^No contact with Brimvord – storing locally/);
+  await signalk.untilStatus(/^No contact with Brimvord – storing locally/);
   await sleep(12_000);
   await signalk.stop();
   assert.ok(fs.readdirSync(path.join(signalk.dataDir, 'buffer')).length > 0);
@@ -120,17 +111,17 @@ test('an outage with a restart of Signal K loses nothing', async () => {
   await sleep(15_000);
   api.intercept = () => undefined;
   const expected = () => before + Math.floor((Date.now() - start) / 10_000) - 2;
-  await until('the stored data', () => sent(POWER).length >= expected());
-  await until('an empty buffer', () => {
+  await signalk.until('the stored data', () => sent(POWER).length >= expected());
+  await signalk.until('an empty buffer', () => {
     return fs.readdirSync(path.join(signalk.dataDir, 'buffer')).length === 0;
   });
   assert.deepEqual(api.dropped, []);
-  await untilStatus(/^Connected/);
+  await signalk.untilStatus(/^Connected/);
 });
 
 test('a revoked token stops sending until the boat is paired again', async () => {
   api.token = `another_fake_token_${'1'.repeat(20)}`;
-  await untilStatus(/^Token revoked – pair again$/);
+  await signalk.untilStatus(/^Token revoked – pair again$/);
   assert.ok(!fs.existsSync(path.join(signalk.dataDir, 'token')));
   const requests = api.requests.length;
   await sleep(3000);
@@ -139,7 +130,7 @@ test('a revoked token stops sending until the boat is paired again', async () =>
   api.code = 'TEST-0002';
   const measurements = api.measurements.size;
   await signalk.savePluginConfig({ pairingCode: api.code, advanced: { apiUrl: api.url } });
-  await until('data after pairing again', () => api.measurements.size > measurements);
+  await signalk.until('data after pairing again', () => api.measurements.size > measurements);
 });
 
 test('everything followed the contract, and nothing leaked to the log', () => {

@@ -30,8 +30,13 @@ export const POSITION_DISTANCE_M = 25;
 export const POSITION_STALE_MS = MINUTE;
 /** Speed, course and heading join a position only when measured this close to it. */
 export const NAVIGATION_MAX_AGE_MS = 30 * SECOND;
-/** Changes per minute before an on/off value is sampled instead of sent at once. */
+/** Changes per minute before an on/off value or a notification is sampled instead of sent at once. */
 export const EVENTS_PER_MINUTE = 20;
+
+/** Time for notifications to come back after a start before they count as removed. */
+export const NOTIFICATION_MISSING_MS = 5 * MINUTE;
+/** How often the list of active notifications is saved, when it has changed. */
+export const NOTIFICATION_SAVE_MS = MINUTE;
 
 export const MAX_BATCH_ITEMS = 2000;
 /** The API accepts 1 MiB. This leaves room for the envelope and `dropped`. */
@@ -41,6 +46,7 @@ export const MAX_VALUE_BYTES = 16_384;
 export const BUFFER_MAX_AGE_MS = 7 * DAY;
 /** Safety net so that a long outage cannot fill the disk. */
 export const BUFFER_MAX_BYTES = 100 * 1024 * 1024;
+export const NOTIFICATION_BUFFER_MAX_BYTES = 10 * 1024 * 1024;
 /** Limit for unsent items in memory, only reached when the disk is not writable. */
 export const BUFFER_MAX_MEMORY_ITEMS = 20_000;
 export const SPILL_MS = 10 * MINUTE;

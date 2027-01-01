@@ -161,13 +161,13 @@ test('only selected signals are subscribed to and sent', async () => {
   const paths = new Set([...server.measurements.values()].map((m) => m.path));
   assert.deepEqual([...paths], [POWER.path]);
   assert.ok(server.measurements.size >= 6 && server.measurements.size <= 7);
-  assert.match(lastStatus(), /^Connected – last sent \d+ s ago$/);
+  assert.match(lastStatus(), /^Connected – last sent \d+ s ago\. /);
 });
 
 test('values from other vessels are ignored', async () => {
   await startPaired();
   await run(20, () =>
-    app.onDelta({
+    app.subscriptions[0].onDelta({
       context: 'vessels.urn:mrn:imo:mmsi:123456789',
       updates: [
         {
@@ -205,7 +205,7 @@ test('configuration is polled every 30 seconds with an ETag and changes take eff
   assert.equal(agent.intervalS, 60);
   server.setConfig({ signals: [] });
   await run(36);
-  assert.equal(lastStatus(), 'Connected – no signals selected in Brimvord');
+  assert.match(lastStatus(), /^Connected – no signals selected in Brimvord\. /);
 });
 
 test('401 stops everything, keeps the data and asks for a new pairing', async () => {
@@ -445,10 +445,8 @@ test('a catalog that does not get through is shown with the next attempt', async
     if (!sentAt && server.count('/v1/catalog', 200)) sentAt = clock.wall - 1000;
   });
   assert.equal(shown, new Date(sentAt).toLocaleTimeString('en-GB'));
-  assert.deepEqual(app.status, {
-    type: 'status',
-    message: 'Connected – no signals selected in Brimvord',
-  });
+  assert.equal(app.status.type, 'status');
+  assert.match(lastStatus(), /^Connected – no signals selected in Brimvord\. /);
 });
 
 test('a failed preview is not shown as a failed catalog after the preview', async () => {
@@ -581,4 +579,246 @@ test('requests are compressed and follow the contract', async () => {
   const catalog = server.requests.find((r) => r.path === '/v1/catalog');
   assert.ok(catalog.gzip);
   assert.ok(catalog.bytes < 1500, String(catalog.bytes));
+});
+
+// --- Notifications ----------------------------------------------------------
+
+const BATTERY = { path: 'notifications.electrical.batteries.1.lowBattery', source: 'battery.1' };
+const BILGE = { path: 'notifications.bilge.high', source: 'bilge.1' };
+const ALARM = { state: 'alarm', message: 'Battery low', method: ['visual', 'sound'] };
+const NORMAL = { state: 'normal', message: 'Battery OK', method: [] };
+const REMOVED = { state: null, message: '', method: [] };
+
+const support = (notifications) => server.setConfig({ features: { notifications } });
+const received = () => server.notifications.map(({ path: p, state }) => [p, state]);
+
+test('notifications are not sent unless the portal supports them', async () => {
+  emit(BATTERY, ALARM);
+  await startPaired();
+  await run(40);
+  assert.match(lastStatus(), /Notifications: not supported by Brimvord yet$/);
+  support(false);
+  await run(40, (i) => emit(BATTERY, { ...ALARM, message: String(i) }));
+  assert.equal(server.count('/v1/notifications'), 0);
+  assert.deepEqual(app.subscribed.sort(), [SHORE.path, POWER.path].sort());
+
+  support(true);
+  await run(40);
+  assert.equal(server.notifications.length, 1, 'only how it is now');
+  assert.equal(server.notifications[0].message, '39');
+  support(false);
+  await run(31);
+  emit(BATTERY, NORMAL);
+  await run(10);
+  assert.equal(server.notifications.length, 1);
+});
+
+test('notifications are not sent when the setting is off', async () => {
+  support(true);
+  emit(BATTERY, ALARM);
+  start({ pairingCode: server.code, sendNotifications: false });
+  await run(40, () => emit(BILGE, ALARM));
+  assert.equal(server.count('/v1/notifications'), 0);
+  assert.match(lastStatus(), /Notifications: turned off in the settings$/);
+  assert.equal(app.savedOptions.sendNotifications, false);
+});
+
+test('all active notifications are sent at startup, and again after a restart', async () => {
+  support(true);
+  const ts = timestamp();
+  emit(BATTERY, ALARM);
+  emit({ ...BATTERY, path: 'notifications.navigation.anchor' }, NORMAL);
+  emit({ ...BATTERY, path: 'notifications.mob' }, null);
+  clock.advance(60_000);
+  await startPaired();
+  await run(5);
+  assert.deepEqual(server.notifications, [{ ...BATTERY, ...ALARM, ts }]);
+  agent.stop();
+  start();
+  await run(5);
+  assert.deepEqual(server.notifications, [
+    { ...BATTERY, ...ALARM, ts },
+    { ...BATTERY, ...ALARM, ts },
+  ]);
+});
+
+test('a change is sent once, at the next tick', async () => {
+  support(true);
+  await startPaired();
+  emit(BATTERY, ALARM);
+  await run(1);
+  assert.equal(server.notifications.length, 1);
+  await run(20, () => emit(BATTERY, { ...ALARM, method: ['sound', 'visual'] }));
+  assert.equal(server.notifications.length, 1);
+  emit(BATTERY, { ...ALARM, method: ['visual'] });
+  await run(1);
+  emit(BATTERY, { ...ALARM, method: ['visual'], message: 'Very low' });
+  await run(1);
+  emit(BATTERY, NORMAL);
+  await run(6);
+  assert.deepEqual(
+    server.notifications.slice(1).map(({ state, message, method }) => [state, message, method]),
+    [
+      ['alarm', 'Battery low', ['visual']],
+      ['alarm', 'Very low', ['visual']],
+      ['normal', 'Battery OK', []],
+    ],
+  );
+  assert.match(lastStatus(), /Notifications: 4 sent in the last hour$/);
+  await run(3600);
+  assert.match(lastStatus(), /Notifications: 0 sent in the last hour$/);
+});
+
+test('a removed notification is sent with state null', async () => {
+  support(true);
+  await startPaired();
+  for (const removed of [null, { state: 'normal', message: '', method: [], id: 'x' }]) {
+    server.notifications = [];
+    emit(BATTERY, ALARM);
+    await run(1);
+    emit(BATTERY, removed);
+    await run(1);
+    emit(BATTERY, removed);
+    await run(1);
+    assert.deepEqual(received(), [
+      [BATTERY.path, 'alarm'],
+      [BATTERY.path, null],
+    ]);
+    const { path: _path, source: _source, ts: _ts, ...content } = server.notifications[1];
+    assert.deepEqual(content, REMOVED);
+  }
+});
+
+test('a notification that is changed in place by Signal K is still seen as changed', async () => {
+  support(true);
+  await startPaired();
+  const value = { ...ALARM };
+  emit(BATTERY, value);
+  value.state = 'warn';
+  emit(BATTERY, value);
+  await run(1);
+  assert.deepEqual(
+    received().map(([, state]) => state),
+    ['alarm', 'warn'],
+  );
+});
+
+test('a notification that is gone after a restart of Signal K is sent as removed', async () => {
+  support(true);
+  await startPaired();
+  emit(BATTERY, ALARM);
+  emit(BILGE, ALARM);
+  await run(2);
+  agent.stop();
+  server.notifications = [];
+  app.vessels[app.selfId] = {};
+  start();
+  await run(60);
+  emit(BILGE, ALARM);
+  await run(200);
+  assert.deepEqual(received(), [[BILGE.path, 'alarm']]);
+  await run(60);
+  assert.deepEqual(received(), [
+    [BILGE.path, 'alarm'],
+    [BATTERY.path, null],
+  ]);
+});
+
+test('a notification that flutters is limited, and ends with its last content', async () => {
+  support(true);
+  await startPaired();
+  await run(50, (i) => emit(BATTERY, { ...ALARM, message: `Value ${i}` }));
+  assert.equal(server.notifications.length, 20);
+  await run(20);
+  assert.equal(server.notifications.length, 21);
+  assert.equal(server.notifications[20].message, 'Value 49');
+});
+
+test('values that are not notifications, and other vessels, are ignored', async () => {
+  support(true);
+  await startPaired();
+  const { onDelta } = app.subscriptions.find(({ paths }) => paths[0] === 'notifications.*');
+  const delta = app.toDelta(BATTERY.path, { value: ALARM, $source: 'x', timestamp: timestamp() });
+  onDelta({ ...delta, context: 'vessels.urn:mrn:imo:mmsi:123456789' });
+  emit(BATTERY, 'text');
+  emit(BATTERY, { state: 'unknown' });
+  emit({ ...BATTERY, path: 'notifications.not valid' }, ALARM);
+  await run(3);
+  emit(BILGE, { state: 'warn', message: 'x'.repeat(2000), method: 'visual' });
+  await run(1);
+  assert.equal(server.notifications.length, 1);
+  assert.equal(server.notifications[0].message.length, 1024);
+  assert.deepEqual(server.notifications[0].method, []);
+});
+
+test('notifications are retried with the same batch, and do not hold back measurements', async () => {
+  support(true);
+  await startPaired();
+  const bodies = [];
+  server.intercept = ({ path: p, body }) =>
+    p === '/v1/notifications' && bodies.push(body.toString())
+      ? { status: 503, code: 'try_later' }
+      : undefined;
+  emit(BATTERY, ALARM);
+  await run(60, (i) => emit(POWER, i));
+  assert.ok(bodies.length >= 4 && bodies.length <= 8, String(bodies.length));
+  assert.equal(new Set(bodies).size, 1);
+  assert.ok(server.measurements.size >= 5);
+  assert.match(lastStatus(), /Notifications: could not be sent, trying again$/);
+  server.intercept = () => undefined;
+  await run(70);
+  assert.deepEqual(received(), [[BATTERY.path, 'alarm']]);
+});
+
+test('notifications from an outage survive a restart', async () => {
+  support(true);
+  await startPaired();
+  await run(2);
+  server.intercept = () => ({ hangUp: true });
+  emit(BATTERY, ALARM);
+  await run(700);
+  assert.equal(fs.readdirSync(file('buffer-notifications')).length, 1);
+  emit(BATTERY, NORMAL);
+  await run(5);
+  agent.stop();
+  server.intercept = () => undefined;
+  start();
+  await run(10);
+  const sent = server.notifications.sort((a, b) => Date.parse(a.ts) - Date.parse(b.ts));
+  assert.deepEqual(
+    sent.map(({ state }) => state),
+    ['alarm', 'normal'],
+  );
+  assert.deepEqual(fs.readdirSync(file('buffer-notifications')), []);
+});
+
+test('after an outage of more than 7 days the active notifications are sent again', async () => {
+  support(true);
+  await startPaired();
+  await run(2);
+  server.intercept = () => ({ hangUp: true });
+  emit(BATTERY, ALARM);
+  await skip(9 * DAY, 600);
+  server.intercept = () => undefined;
+  await skip(1200, 10);
+  assert.deepEqual(received(), [[BATTERY.path, 'alarm']]);
+  assert.equal(server.droppedNotifications.length, 1);
+  assert.deepEqual(server.dropped, []);
+});
+
+test('notifications refused with 400 are not sent again', async () => {
+  support(true);
+  await startPaired();
+  server.intercept = ({ path: p }) =>
+    p === '/v1/notifications' ? { status: 400, code: 'invalid_request' } : undefined;
+  emit(BATTERY, ALARM);
+  await run(120, () => emit(BATTERY, ALARM));
+  assert.equal(server.count('/v1/notifications'), 1);
+  assert.match(app.errors.join(), /Notifications dropped: 400 invalid_request/);
+  assert.ok(!app.errors.join().includes('Battery low'));
+  server.intercept = () => undefined;
+  emit(BATTERY, NORMAL);
+  await run(2);
+  assert.deepEqual(received(), [[BATTERY.path, 'normal']]);
+  assert.equal(server.droppedNotifications[0].count, 1);
 });

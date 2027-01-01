@@ -1,0 +1,62 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://brimvord.com/contracts/v1/notifications.request.schema.json",
+  "title": "POST /v1/notifications request",
+  "description": "A batch of Signal K notifications. At most 5000 items and 1 MB uncompressed per request. Only sent when features.notifications is true in the configuration.",
+  "type": "object",
+  "required": ["v", "batch_id", "sent_at", "notifications"],
+  "additionalProperties": false,
+  "properties": {
+    "v": { "const": 1 },
+    "batch_id": {
+      "description": "Unique per batch. A retry of the same batch reuses the same batch_id and content.",
+      "$ref": "common.schema.json#/$defs/uuid"
+    },
+    "sent_at": {
+      "description": "When the agent first tried to send the batch, by the onboard clock.",
+      "$ref": "common.schema.json#/$defs/timestamp"
+    },
+    "notifications": {
+      "description": "In the order they happened on board.",
+      "type": "array",
+      "maxItems": 5000,
+      "items": { "$ref": "#/$defs/notification" }
+    },
+    "dropped": { "$ref": "common.schema.json#/$defs/dropped" }
+  },
+  "$defs": {
+    "notification": {
+      "type": "object",
+      "required": ["path", "source", "state", "message", "method", "ts"],
+      "additionalProperties": false,
+      "properties": {
+        "path": {
+          "description": "Full path of the notification, for example notifications.electrical.batteries.1.lowBattery.",
+          "$ref": "common.schema.json#/$defs/path",
+          "type": "string",
+          "pattern": "^notifications\\."
+        },
+        "source": { "$ref": "common.schema.json#/$defs/source" },
+        "state": {
+          "description": "The state in Signal K. null means that the notification was removed in Signal K.",
+          "enum": ["nominal", "normal", "alert", "warn", "alarm", "emergency", null]
+        },
+        "message": {
+          "description": "Empty when Signal K has no message, and when the notification was removed.",
+          "type": "string",
+          "maxLength": 1024
+        },
+        "method": {
+          "description": "How the notification is presented on board. Empty when silent or acknowledged, and when the notification was removed.",
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "enum": ["visual", "sound"] }
+        },
+        "ts": {
+          "description": "When the notification got this content, by its timestamp in Signal K.",
+          "$ref": "common.schema.json#/$defs/timestamp"
+        }
+      }
+    }
+  }
+}

@@ -3,11 +3,13 @@
 // Runs a real Signal K server with the packed plugin installed the way the app
 // store does it, and data played back from logs.
 
+const assert = require('node:assert/strict');
 const { execFileSync, spawn } = require('node:child_process');
 const fs = require('node:fs');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
+const { setTimeout: sleep } = require('node:timers/promises');
 const { writeVictronLog } = require('./victron-log');
 
 const ROOT = path.join(__dirname, '..', '..');
@@ -96,6 +98,35 @@ class SignalKServer {
         if (event.type !== 'PROVIDERSTATUS') return;
         socket.close();
         resolve(event.data.find((status) => status.id === PLUGIN_ID)?.message);
+      };
+    });
+  }
+
+  /** Waits for a condition, and fails with the server log if it never holds. */
+  async until(what, condition, seconds = 60) {
+    const deadline = Date.now() + seconds * 1000;
+    while (!(await condition())) {
+      if (Date.now() > deadline) assert.fail(`Timeout: ${what}\n${this.log}`);
+      await sleep(200);
+    }
+  }
+
+  untilStatus(expected) {
+    return this.until(`status ${expected}`, async () => expected.test(await this.status()));
+  }
+
+  /** Sets a value on the own vessel, like a device on board. */
+  sendValue(valuePath, value) {
+    return new Promise((resolve, reject) => {
+      const socket = new WebSocket(`ws://127.0.0.1:${this.port}/signalk/v1/stream?subscribe=none`);
+      socket.onerror = () => reject(new Error('no connection to Signal K'));
+      socket.onclose = () => resolve();
+      // The server says hello when it is ready.
+      socket.onmessage = () => {
+        const $source = 'test.1';
+        const updates = [{ $source, values: [{ path: valuePath, value }] }];
+        socket.send(JSON.stringify({ context: 'vessels.self', updates }));
+        socket.close();
       };
     });
   }

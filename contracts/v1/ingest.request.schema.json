@@ -26,19 +26,7 @@
       "maxItems": 5000,
       "items": { "$ref": "#/$defs/position" }
     },
-    "dropped": {
-      "description": "Items discarded from the onboard buffer and not yet reported. Reported once.",
-      "type": "object",
-      "required": ["count", "since"],
-      "additionalProperties": false,
-      "properties": {
-        "count": { "type": "integer", "minimum": 1 },
-        "since": {
-          "description": "Timestamp of the oldest discarded item.",
-          "$ref": "common.schema.json#/$defs/timestamp"
-        }
-      }
-    }
+    "dropped": { "$ref": "common.schema.json#/$defs/dropped" }
   },
   "$defs": {
     "measurement": {

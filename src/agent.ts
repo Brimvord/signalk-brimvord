@@ -1,6 +1,6 @@
 import { ApiClient, type Result, parseApiUrl } from './api';
 import { Backoff } from './backoff';
-import { type Batch, DataBuffer } from './buffer';
+import { DataBuffer, ingestFormat, notificationFormat } from './buffer';
 import { Catalog } from './catalog';
 import {
   ARCHIVED_POLL_MS,
@@ -9,22 +9,27 @@ import {
   CONFIG_POLL_MS,
   DEFAULT_API_URL,
   FAILURES_BEFORE_OTHER_URL,
-  MAX_BATCH_ITEMS,
+  NOTIFICATION_SAVE_MS,
   PLUGIN_ID,
   PREVIEW_MS,
-  SPILL_MS,
   STATUS_MS,
   TICK_MS,
 } from './constants';
-import type { CatalogRequest, CatalogSignal, ConfigResponse, IngestRequest } from './contract';
+import type { CatalogRequest, CatalogSignal, ConfigResponse } from './contract';
 import { messages } from './messages';
+import { NOTIFICATIONS_PREFIX, NotificationTracker } from './notifications';
+import { Outbox } from './outbox';
 import { Sampler } from './sampler';
 import { type Delta, type SignalKApp, isSendable, parseTimestamp, readNavigation } from './signalk';
 import { Storage } from './storage';
 import * as validate from './validators';
 
+const HOUR_MS = 3_600_000;
+
 export interface Settings {
   pairingCode?: string;
+  /** On unless it is false. */
+  sendNotifications?: boolean;
   advanced?: { apiUrl?: string };
 }
 
@@ -48,7 +53,8 @@ type Mode = 'unpaired' | 'pairing' | 'running' | 'archived';
 
 /**
  * The plugin's main loop. `tick` runs once a second and starts whatever is due,
- * with at most one request at a time per kind (configuration, ingest, catalog).
+ * with at most one request at a time per kind (configuration, ingest,
+ * notifications, catalog).
  */
 export class Agent {
   private mode: Mode = 'unpaired';
@@ -58,7 +64,10 @@ export class Agent {
   private pairingCode: string | undefined;
 
   private readonly storage: Storage;
-  private readonly buffer: DataBuffer;
+  private readonly buffer;
+  private readonly ingest;
+  private readonly tracker: NotificationTracker;
+  private readonly notifications;
   private readonly sampler: Sampler;
   private readonly catalog: Catalog;
   private readonly api: ApiClient;
@@ -73,18 +82,22 @@ export class Agent {
   private previewUntil = 0;
   private statusAt = 0;
   private flushSlot = -1;
-  private flush = false;
   private eventPending = false;
   private lastSentAt: number | undefined;
-  private lastSpillAt = 0;
   private contacted = false;
+
+  /** Whether Brimvord takes notifications. Undefined until it has answered. */
+  private notificationsSupported: boolean | undefined;
+  private unsubscribeNotifications: (() => void)[] | undefined;
+  /** Notifications were lost from the buffer, so the active ones must be sent again. */
+  private notificationsLost = false;
+  private notificationsSavedAt = 0;
+  /** Notifications delivered in the last hour. */
+  private delivered: { at: number; count: number }[] = [];
 
   private readonly pairBackoff: Backoff;
   private readonly configBackoff: Backoff;
-  private readonly ingestBackoff: Backoff;
   private readonly catalogBackoff: Backoff;
-  /** The last ingest failure was a missing connection, not an answer from the server. */
-  private ingestOffline = false;
 
   private readonly busy = new Set<string>();
   private unsubscribes: (() => void)[] = [];
@@ -105,12 +118,69 @@ export class Agent {
     const random = options.random ?? Math.random;
     this.pairBackoff = new Backoff(random);
     this.configBackoff = new Backoff(random);
-    this.ingestBackoff = new Backoff(random);
     this.catalogBackoff = new Backoff(random);
 
     const logError = (msg: string) => app.error(msg);
     this.storage = new Storage(app.getDataDirPath(), logError);
-    this.buffer = new DataBuffer({ storage: this.storage, now: this.now, logError });
+    this.buffer = new DataBuffer({
+      format: ingestFormat,
+      storage: this.storage,
+      now: this.now,
+      logError,
+    });
+    const notificationBuffer = new DataBuffer({
+      format: notificationFormat,
+      storage: this.storage,
+      now: this.now,
+      logError,
+      onEvicted: () => (this.notificationsLost = true),
+    });
+    const outboxOptions = {
+      accept: (result: Result<unknown>) => this.accept(result),
+      monotonic: this.monotonic,
+      random,
+      logError,
+      debug: (msg: string) => app.debug(msg),
+    };
+    this.ingest = new Outbox({
+      ...outboxOptions,
+      name: 'Batch',
+      buffer: this.buffer,
+      post: (request) =>
+        this.post('/v1/ingest', request, validate.ingestRequest, validate.ingestResponse),
+      onDelivered: () => {
+        this.contacted = true;
+        this.lastSentAt = this.monotonic();
+      },
+    });
+    this.notifications = new Outbox({
+      ...outboxOptions,
+      name: 'Notifications',
+      buffer: notificationBuffer,
+      post: (request) =>
+        this.post(
+          '/v1/notifications',
+          request,
+          validate.notificationsRequest,
+          validate.notificationsResponse,
+        ),
+      onDelivered: ({ rejected }, batch) =>
+        this.delivered.push({
+          at: this.monotonic(),
+          count: batch.notifications.length - rejected.length,
+        }),
+    });
+    this.tracker = new NotificationTracker({
+      now: this.now,
+      active: this.storage.get('activeNotifications') ?? [],
+      emit: (data) => {
+        const { path } = data;
+        if (validate.notification(data)) {
+          notificationBuffer.add({ kind: 'notification', data });
+          this.notifications.flush = true;
+        } else app.debug(`Notification with an invalid path or source: ${path}`);
+      },
+    });
     this.catalog = new Catalog(app);
     this.sampler = new Sampler({
       units: (path, source) => this.catalog.unitsOf(path, source),
@@ -164,13 +234,16 @@ export class Agent {
     this.stopped = true;
     clearInterval(this.timer);
     this.unsubscribe();
+    this.stopNotifications();
     this.api.close();
     this.saveUnsent();
   }
 
   /** Writes unsent data to disk. Synchronous, so it can run while the process exits. */
   saveUnsent(): void {
-    if (this.buffer.inMemory > 0) this.buffer.spill();
+    this.ingest.saveUnsent();
+    this.notifications.saveUnsent();
+    this.storage.set({ activeNotifications: this.tracker.active });
   }
 
   /** The interval set in Brimvord, in seconds. */
@@ -191,14 +264,15 @@ export class Agent {
       const slot = this.sampler.slot(now, (this.config?.interval_s ?? 60) * 1000);
       if (slot !== this.flushSlot) {
         this.flushSlot = slot;
-        this.flush = true;
+        this.ingest.flush = true;
       }
-      if (this.eventPending) this.flush = true;
+      if (this.eventPending) this.ingest.flush = true;
       this.eventPending = false;
-      this.spillIfDue(now);
-      if (this.ingestBackoff.ready(now)) {
-        tasks.push(this.once('ingest', () => this.sendNext()));
-      }
+      this.ingest.spillIfDue(now);
+      tasks.push(this.ingest.send());
+      this.collectNotifications(now);
+      this.notifications.spillIfDue(now);
+      if (this.sendsNotifications) tasks.push(this.notifications.send());
       if (this.catalogBackoff.ready(now)) {
         if (now < this.previewUntil) {
           if (now >= this.previewAt) tasks.push(this.once('catalog', () => this.sendPreview()));
@@ -292,9 +366,10 @@ export class Agent {
     this.mode = 'running';
     this.configAt = 0;
     this.etag = undefined;
-    this.lastSpillAt = this.monotonic();
+    this.ingest.start(this.monotonic());
+    this.notifications.start(this.monotonic());
     const saved = this.storage.get('config');
-    if (saved) this.applySignals(saved);
+    if (saved) this.applyConfig(saved);
   }
 
   private revoke(): void {
@@ -321,6 +396,8 @@ export class Agent {
   /** Stops collecting, but keeps everything not yet sent. */
   private pause(): void {
     this.unsubscribe();
+    this.stopNotifications();
+    this.notificationsSupported = undefined;
     this.config = undefined;
     this.previewUntil = 0;
     this.saveUnsent();
@@ -361,21 +438,28 @@ export class Agent {
     this.contacted = true;
     this.configBackoff.reset();
     // The connection is back, so do not wait out a long delay before sending.
-    if (this.ingestOffline) {
-      this.ingestBackoff.reset();
-      this.catalogBackoff.reset();
-      this.ingestOffline = false;
-    }
+    if (this.ingest.reconnected()) this.catalogBackoff.reset();
+    this.notifications.reconnected();
     if (this.mode === 'archived') {
       this.run();
       this.configAt = now + CONFIG_POLL_MS;
     }
     if (result.kind === 'ok') {
       this.etag = result.etag;
-      this.applySignals(result.data);
+      this.notificationsSupported = result.data.features?.notifications === true;
+      this.applyConfig(result.data);
       this.applyPreview(result.data, result.serverTime ?? this.now());
       this.storage.set({ config: { ...result.data, preview: { active: false } } });
       await this.considerUrl(result.data.api_url);
+    }
+  }
+
+  private applyConfig(config: ConfigResponse): void {
+    this.applySignals(config);
+    if (this.settings.sendNotifications === false || !config.features?.notifications) {
+      this.stopNotifications();
+    } else if (!this.unsubscribeNotifications) {
+      this.startNotifications();
     }
   }
 
@@ -444,74 +528,89 @@ export class Agent {
   // --- Collecting and sending ----------------------------------------------
 
   private onDelta(delta: Delta): void {
-    if (delta.context !== this.app.selfContext && delta.context !== 'vessels.self') return;
     const now = this.monotonic();
     const before = this.buffer.queued;
-    for (const update of delta.updates ?? []) {
-      if (!update.$source || !update.values) continue;
-      const ts = parseTimestamp(update.timestamp) ?? this.now();
-      for (const { path, value } of update.values) {
-        if (isSendable(value)) this.sampler.update(path, update.$source, ts, value, now);
-      }
+    for (const { path, source, ts, value } of this.selfValues(delta)) {
+      if (isSendable(value)) this.sampler.update(path, source, ts, value, now);
     }
     // Only on/off values are queued straight from an update. They are sent at the next tick.
     if (this.buffer.queued > before) this.eventPending = true;
   }
 
-  private async sendNext(): Promise<void> {
-    const batch = await this.buffer.next(this.flush);
-    // After a retry or a full batch there may be more to send right away.
-    this.flush &&= this.buffer.queued > 0;
-    if (!batch) return;
-    const result = await this.postBatch(batch);
-    if (!this.accept(result)) return;
-    const now = this.monotonic();
-    switch (result.kind) {
-      case 'ok': {
-        this.buffer.delivered();
-        this.ingestBackoff.reset();
-        this.ingestOffline = false;
-        this.contacted = true;
-        this.lastSentAt = now;
-        const rejected = result.data.rejected.length;
-        if (rejected > 0) this.app.error(`Brimvord rejected ${rejected} items in a batch`);
-        break;
+  /** The values in a delta, unless they belong to another vessel. */
+  private *selfValues(
+    delta: Delta,
+  ): Generator<{ path: string; source: string; ts: number; value: unknown }> {
+    if (delta.context !== this.app.selfContext && delta.context !== 'vessels.self') return;
+    for (const update of delta.updates ?? []) {
+      if (!update.$source || !update.values) continue;
+      const ts = parseTimestamp(update.timestamp) ?? this.now();
+      for (const { path, value } of update.values) {
+        yield { path, source: update.$source, ts, value };
       }
-      case 'too-large':
-        this.buffer.split();
-        break;
-      case 'retry':
-        if (this.ingestBackoff.failures === 0) this.lastSpillAt = now;
-        this.ingestBackoff.fail(now, result.retryAfterMs);
-        this.ingestOffline = result.network;
-        this.app.debug(`Sending failed: ${result.reason}`);
-        break;
-      default:
-        this.buffer.discard();
-        this.app.error(`Batch dropped: ${describe(result)}`);
     }
   }
 
-  private async postBatch(batch: Batch) {
-    const request = { v: 1, ...batch };
-    delete request.segment;
-    if (!validate.ingestRequest(request)) return invalidRequest;
+  private async post<T, R>(
+    path: string,
+    request: unknown,
+    isRequest: (data: unknown) => data is T,
+    response: (data: unknown) => data is R,
+  ): Promise<Result<R>> {
+    if (!isRequest(request)) return { kind: 'rejected', reason: 'does not follow the contract' };
     return this.api.request({
       method: 'POST',
-      path: '/v1/ingest',
+      path,
       token: this.token,
-      body: Buffer.from(JSON.stringify(request satisfies IngestRequest)),
-      response: validate.ingestResponse,
+      body: Buffer.from(JSON.stringify(request)),
+      response,
     });
   }
 
-  /** While sending fails, moves data to disk in large and infrequent pieces. */
-  private spillIfDue(now: number): void {
-    if (this.ingestBackoff.failures === 0 || this.busy.has('ingest')) return;
-    const due = this.buffer.queued >= MAX_BATCH_ITEMS || now - this.lastSpillAt >= SPILL_MS;
-    if (!due) return;
-    this.lastSpillAt = now;
-    this.saveUnsent();
+  // --- Notifications -------------------------------------------------------
+
+  /** Subscribes to all notifications. Signal K starts by passing on those it has. */
+  private startNotifications(): void {
+    this.stopNotifications();
+    this.tracker.start(this.monotonic());
+    this.unsubscribeNotifications = [];
+    this.app.subscriptionmanager.subscribe(
+      {
+        context: 'vessels.self',
+        subscribe: [{ path: `${NOTIFICATIONS_PREFIX}*`, policy: 'instant' }],
+      },
+      this.unsubscribeNotifications,
+      (err) => this.app.error(`Subscription failed: ${String(err)}`),
+      (delta) => {
+        const now = this.monotonic();
+        for (const { path, source, ts, value } of this.selfValues(delta)) {
+          this.tracker.update(path, source, ts, value, now);
+        }
+      },
+    );
+  }
+
+  private stopNotifications(): void {
+    for (const unsubscribe of this.unsubscribeNotifications ?? []) unsubscribe();
+    this.unsubscribeNotifications = undefined;
+  }
+
+  private collectNotifications(now: number): void {
+    if (!this.unsubscribeNotifications) return;
+    if (this.notificationsLost) {
+      this.notificationsLost = false;
+      this.startNotifications();
+    }
+    this.tracker.collect(now);
+    if (now - this.notificationsSavedAt >= NOTIFICATION_SAVE_MS) {
+      this.notificationsSavedAt = now;
+      this.storage.set({ activeNotifications: this.tracker.active });
+    }
+  }
+
+  /** A saved configuration is enough to collect notifications, but not to send them. */
+  private get sendsNotifications(): boolean {
+    return this.unsubscribeNotifications !== undefined && this.notificationsSupported === true;
   }
 
   // --- Catalog and preview -------------------------------------------------
@@ -541,15 +640,12 @@ export class Agent {
     while (rest.length > 0) {
       const chunk = this.catalog.chunk(rest);
       const request: CatalogRequest = { v: 1, signals: chunk };
-      const result = validate.catalogRequest(request)
-        ? await this.api.request({
-            method: 'POST',
-            path: '/v1/catalog',
-            token: this.token,
-            body: Buffer.from(JSON.stringify(request)),
-            response: validate.catalogResponse,
-          })
-        : invalidRequest;
+      const result = await this.post(
+        '/v1/catalog',
+        request,
+        validate.catalogRequest,
+        validate.catalogResponse,
+      );
       if (!this.accept(result)) return false;
       if (result.kind === 'retry') {
         this.catalogBackoff.fail(this.monotonic(), result.retryAfterMs);
@@ -603,25 +699,40 @@ export class Agent {
       case 'archived':
         return [true, messages.archived];
       case 'running':
-        if (this.configBackoff.failures > 0 || this.ingestBackoff.failures > 0) {
+        if (this.configBackoff.failures > 0 || this.ingest.failing) {
           return [true, messages.noContact(this.buffer.total)];
         }
         if (!this.contacted) return [false, messages.connecting];
-        if (this.catalogBackoff.failures > 0) {
-          return [true, messages.catalogFailed(this.nextCatalogAttempt(now))];
-        }
-        if (this.catalog.refused) return [true, messages.catalogRefused];
-        if (this.sampler.paths.length === 0) return [false, messages.noSignals];
-        if (this.lastSentAt === undefined) return [false, messages.nothingSent];
-        return [
-          false,
-          messages.lastSent(Math.round((now - this.lastSentAt) / 1000), this.buffer.stored),
-        ];
+        return this.describeConnected(now);
     }
   }
-}
 
-const invalidRequest = { kind: 'rejected', reason: 'does not follow the contract' } as const;
+  private describeConnected(now: number): [isError: boolean, message: string] {
+    const [isError, message] = this.describeSignals(now);
+    return [isError, isError ? message : `${message}. ${this.describeNotifications(now)}`];
+  }
+
+  private describeSignals(now: number): [isError: boolean, message: string] {
+    if (this.catalogBackoff.failures > 0) {
+      return [true, messages.catalogFailed(this.nextCatalogAttempt(now))];
+    }
+    if (this.catalog.refused) return [true, messages.catalogRefused];
+    if (this.sampler.paths.length === 0) return [false, messages.noSignals];
+    if (this.lastSentAt === undefined) return [false, messages.nothingSent];
+    return [
+      false,
+      messages.lastSent(Math.round((now - this.lastSentAt) / 1000), this.buffer.stored),
+    ];
+  }
+
+  private describeNotifications(now: number): string {
+    if (this.settings.sendNotifications === false) return messages.notifications.off;
+    if (!this.notificationsSupported) return messages.notifications.unsupported;
+    if (this.notifications.failing) return messages.notifications.failed;
+    this.delivered = this.delivered.filter(({ at }) => now - at < HOUR_MS);
+    return messages.notifications.sent(this.delivered.reduce((sum, { count }) => sum + count, 0));
+  }
+}
 
 function describe(result: Result<unknown>): string {
   return 'reason' in result ? result.reason : result.kind;

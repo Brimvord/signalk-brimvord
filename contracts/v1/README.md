@@ -6,12 +6,13 @@ The base URL is configured in the plugin and is not part of the contract. All pa
 
 ## Endpoints
 
-| Method | Path          | Auth   | Request schema                | Response schema                |
-| ------ | ------------- | ------ | ----------------------------- | ------------------------------ |
-| POST   | `/v1/pair`    | none   | `pair.request.schema.json`    | `pair.response.schema.json`    |
-| POST   | `/v1/ingest`  | device | `ingest.request.schema.json`  | `ingest.response.schema.json`  |
-| POST   | `/v1/catalog` | device | `catalog.request.schema.json` | `catalog.response.schema.json` |
-| GET    | `/v1/config`  | device | none                          | `config.response.schema.json`  |
+| Method | Path                | Auth   | Request schema                      | Response schema                      |
+| ------ | ------------------- | ------ | ----------------------------------- | ------------------------------------ |
+| POST   | `/v1/pair`          | none   | `pair.request.schema.json`          | `pair.response.schema.json`          |
+| POST   | `/v1/ingest`        | device | `ingest.request.schema.json`        | `ingest.response.schema.json`        |
+| POST   | `/v1/catalog`       | device | `catalog.request.schema.json`       | `catalog.response.schema.json`       |
+| POST   | `/v1/notifications` | device | `notifications.request.schema.json` | `notifications.response.schema.json` |
+| GET    | `/v1/config`        | device | none                                | `config.response.schema.json`        |
 
 Every 4xx and 5xx response has a body that follows `error.schema.json`. `common.schema.json` holds shared definitions.
 
@@ -45,6 +46,19 @@ Describes the signals that are available on board, with metadata from Signal K (
 - Signals are upserted. Signals missing from a request are not removed, so a large catalog can be split over several requests.
 - `value` is kept only as the latest value. It is never stored as history.
 
+### POST /v1/notifications
+
+Sends notifications from Signal K (`notifications.*`), so that they can be shown away from the boat too. The agent sends only when the configuration has `features.notifications` set to `true`.
+
+- A notification is identified by boat, `path` and `source` together. Each item holds its complete content at `ts`. `batch_id` works as in `/v1/ingest`.
+- `state` is the state in Signal K, or `null` when the notification was removed there. `message` is then empty and `method` an empty list. Removing a notification the server does not know is not an error.
+- Signal K Server replaces a removed notification with one that is `normal`, without message and method. The agent sends that as `null` too.
+- An item is sent when `state`, `message` or `method` changes. The agent also sends all active notifications (`alert`, `warn`, `alarm` and `emergency`) when it starts, and when `features.notifications` becomes `true`. They look like other items, so the server must compare with what it has before it alerts anyone. `ts` can be old.
+- Signal K forgets its notifications when it restarts. An active notification that has not come back 5 minutes after the agent started is sent as removed.
+- Items within a batch are in the order they happened. Batches are not: after an outage new items go before stored ones. The newest `ts` is the current state, and the later item in the list when two are equal.
+- An item that is equal to a stored one in every field is counted as one of the `duplicates`. Retries are therefore always safe.
+- `dropped` and `rejected` work as in `/v1/ingest`.
+
 ### GET /v1/config
 
 Returns the selected signals, intervals and whether a live preview is active.
@@ -56,6 +70,8 @@ Returns the selected signals, intervals and whether a live preview is active.
   - `history`: sent to `/v1/ingest` and stored as a time series.
 - `interval_s` is the default interval for fast values. A signal can override it with its own `interval_s` and a `deadband` (minimum change, in the signal's SI unit, before a slow value is sent again).
 - `preview.active` is true while the boat owner has a live preview open in the portal, until `preview.until`. The endpoint for preview values will be added to v1 later.
+- `features` says what the server supports beyond the first version of v1. The agent uses a feature only when it is `true`, so a server that does not know a feature never receives data it would refuse.
+  - `notifications`: the agent sends to `/v1/notifications`.
 
 ## Computed data points
 
@@ -83,21 +99,21 @@ The agent sends only data about its own vessel (`vessels.self` in Signal K). Pat
 
 - Bodies are JSON with `Content-Type: application/json`.
 - Requests may be compressed with `Content-Encoding: gzip`.
-- At most 5000 items per request: measurements and positions together for `/v1/ingest`, signals for `/v1/catalog`.
+- At most 5000 items per request: measurements and positions together for `/v1/ingest`, notifications for `/v1/notifications`, signals for `/v1/catalog`.
 - At most 1 MB (1,048,576 bytes) uncompressed body per request.
 - All timestamps are RFC 3339 with an explicit time zone, for example `2026-12-21T10:00:00Z` or `2026-12-21T11:00:00+01:00`.
 
 ## Status codes and how the agent reacts
 
-| Status | Meaning                  | Agent reaction                                                                     |
-| ------ | ------------------------ | ---------------------------------------------------------------------------------- |
-| 200    | OK                       | Done. For ingest, drop the batch from the buffer (rejected items are not retried). |
-| 304    | Configuration unchanged  | Keep the current configuration.                                                    |
-| 400    | Invalid request          | Do not retry. Log the error and drop the request.                                  |
-| 401    | Token missing or revoked | Stop all requests, delete the token and show that the device must be paired again. |
-| 413    | Request too large        | Split the request into smaller ones and send them.                                 |
-| 429    | Too many requests        | Retry with exponential backoff and jitter. Respect `Retry-After` when present.     |
-| 5xx    | Temporary server error   | Retry with exponential backoff and jitter. Respect `Retry-After` when present.     |
+| Status | Meaning                  | Agent reaction                                                                                       |
+| ------ | ------------------------ | ---------------------------------------------------------------------------------------------------- |
+| 200    | OK                       | Done. For ingest and notifications, drop the batch from the buffer (rejected items are not retried). |
+| 304    | Configuration unchanged  | Keep the current configuration.                                                                      |
+| 400    | Invalid request          | Do not retry. Log the error and drop the request.                                                    |
+| 401    | Token missing or revoked | Stop all requests, delete the token and show that the device must be paired again.                   |
+| 413    | Request too large        | Split the request into smaller ones and send them.                                                   |
+| 429    | Too many requests        | Retry with exponential backoff and jitter. Respect `Retry-After` when present.                       |
+| 5xx    | Temporary server error   | Retry with exponential backoff and jitter. Respect `Retry-After` when present.                       |
 
 Network errors and timeouts are handled like 5xx. Data waiting to be sent stays in the onboard buffer while the agent retries.
 
