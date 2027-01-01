@@ -1,5 +1,5 @@
-import type { Json, Value } from '../types.ts';
-import type { Step } from './kind.ts';
+import type { Delays, Json, Value } from '../types.ts';
+import type { AnyDefinition, Inputs, Kind, Step } from './kind.ts';
 
 interface Previous {
   value: Value;
@@ -10,13 +10,13 @@ interface Previous {
 type Pending = { state: string | boolean; since: number } | null;
 
 /**
- * A step where a new value takes effect when it has been wanted for
- * `minDurationS`. The first known value, and unknown, take effect at once.
+ * A step where a new value takes effect when it has been wanted for as many seconds
+ * as `delayS` gives for it. The first known value, and unknown, take effect at once.
  * `decide` gives the wanted value from the one that applies now.
  */
-export function hold(
+function hold(
   previous: Previous,
-  minDurationS: number,
+  delayS: (wanted: string | boolean) => number,
   ts: number,
   decide: (current: Value) => string | boolean | null,
 ): Step {
@@ -27,7 +27,7 @@ export function hold(
   // The pending value lasted until this measurement, so it may have taken effect
   // on the way here.
   if (pending) {
-    const due = pending.since + Math.round(minDurationS * 1000);
+    const due = pending.since + Math.round(delayS(pending.state) * 1000);
     if (due <= ts) {
       changes.push({ value: pending.state, ts: due, held: true });
       current = pending.state;
@@ -37,12 +37,47 @@ export function hold(
 
   const wanted = decide(current);
   if (wanted === current) pending = null;
-  else if (wanted === null || current === null || minDurationS === 0) {
+  else if (wanted === null || current === null || delayS(wanted) === 0) {
     changes.push({ value: wanted, ts });
     pending = null;
   } else if (pending?.state !== wanted) pending = { state: wanted, since: ts };
   return { changes, memory: pending };
 }
+
+type HeldDefinition = AnyDefinition & { params: { maxGapS?: number } };
+
+/** `step` and `complete` for a kind where a new value must last before it takes effect. */
+export const held = <D extends HeldDefinition>(
+  delayOf: (definition: D) => (wanted: string | boolean) => number,
+  decide: (definition: D, current: Value, inputs: Inputs) => string | boolean | null,
+): Required<Pick<Kind<D>, 'step' | 'complete'>> => ({
+  step: (definition, previous, inputs, ts) =>
+    hold(previous, delayOf(definition), ts, (current) => decide(definition, current, inputs)),
+
+  complete(definition, { value, memory }, ts, inputsAt) {
+    const pending = memory as Pending;
+    if (pending) {
+      const due = pending.since + Math.round(delayOf(definition)(pending.state) * 1000);
+      if (due <= ts) {
+        // Inputs that are too old are unknown, and must not decide the result. Without
+        // maxGapS they never are.
+        const { maxGapS = Infinity } = definition.params;
+        const inputs = inputsAt(due, maxGapS * 1000);
+        if (decide(definition, value, inputs) === pending.state) {
+          return { changes: [{ value: pending.state, ts: due }], memory: null };
+        }
+        return { changes: [], memory: null };
+      }
+    }
+    return { changes: [], memory };
+  },
+});
+
+/** The delay to true and to false, for `held`. */
+export const delayTo =
+  ({ minDurationS = 0, onDelayS = minDurationS, offDelayS = minDurationS }: Delays) =>
+  (wanted: string | boolean): number =>
+    wanted ? onDelayS : offDelayS;
 
 /** A step where a number takes effect at once. Too large numbers are unknown. */
 export function setNumber(previous: Previous, result: number | null, ts: number): Step {

@@ -7,6 +7,9 @@ This project follows [Semantic Versioning](https://semver.org).
 - Added an engine for computed data points, with the kind `states`, and the format of the definitions in contract v1. The plugin does not use it yet.
 - The engine has four more kinds: `logic` (true or false from conditions, with an explanation of the result), `sum`, `difference` and `expression` (a small expression language). Definitions of the kind `states` work as before.
 - A computed data point now also starts again when one that it uses was changed, instead of keeping a result from the old definition.
+- The engine has four kinds that depend on time: `duration`, `time_since`, `count` and `energy`, for today, the last 24 hours or the last 7 days. `createEngine` takes the time zone of the boat, and `maxGapS` decides how long a measurement is used when there is no newer one.
+- `update` with an empty list gives what can be assumed until `now`: values that depend on time, and delays that have passed. These changes have `projected: true`, and are confirmed or corrected with the same `ts` by later measurements.
+- `logic` and `expression` can have one delay to true and another to false (`onDelayS` and `offDelayS`), and `states` a delay for each state (`entryDelayS`). Definitions with only `minDurationS` work as before.
 
 ## 0.1.1
 

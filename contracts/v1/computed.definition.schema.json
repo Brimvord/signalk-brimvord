@@ -15,8 +15,18 @@
       "maxLength": 200
     },
     "kind": {
-      "description": "states: one of several states, chosen by where a single number lies between thresholds. logic: true or false, from conditions that are combined. sum: the sum of all inputs. difference: the first input minus the second. expression: a number, or true or false, from an expression that the user writes. More kinds can be added to v1.",
-      "enum": ["states", "logic", "sum", "difference", "expression"]
+      "description": "states: one of several states, chosen by where a single number lies between thresholds. logic: true or false, from conditions that are combined. sum: the sum of all inputs. difference: the first input minus the second. expression: a number, or true or false, from an expression that the user writes. duration: how long the input has been in a state during a period. time_since: how long ago the input was last in a state. count: how many times the input has entered a state during a period. energy: energy during a period, from a power. More kinds can be added to v1.",
+      "enum": [
+        "states",
+        "logic",
+        "sum",
+        "difference",
+        "expression",
+        "duration",
+        "time_since",
+        "count",
+        "energy"
+      ]
     },
     "inputs": {
       "type": "array",
@@ -118,6 +128,46 @@
           "params": { "$ref": "#/$defs/booleanExpressionParams" }
         }
       }
+    },
+    {
+      "if": { "required": ["kind"], "properties": { "kind": { "const": "duration" } } },
+      "then": {
+        "properties": {
+          "inputs": { "type": "array", "maxItems": 1 },
+          "output": { "$ref": "#/$defs/secondsOutput" },
+          "params": { "$ref": "#/$defs/stateInPeriodParams" }
+        }
+      }
+    },
+    {
+      "if": { "required": ["kind"], "properties": { "kind": { "const": "time_since" } } },
+      "then": {
+        "properties": {
+          "inputs": { "type": "array", "maxItems": 1 },
+          "output": { "$ref": "#/$defs/secondsOutput" },
+          "params": { "$ref": "#/$defs/timeSinceParams" }
+        }
+      }
+    },
+    {
+      "if": { "required": ["kind"], "properties": { "kind": { "const": "count" } } },
+      "then": {
+        "properties": {
+          "inputs": { "type": "array", "maxItems": 1 },
+          "output": { "$ref": "#/$defs/countOutput" },
+          "params": { "$ref": "#/$defs/stateInPeriodParams" }
+        }
+      }
+    },
+    {
+      "if": { "required": ["kind"], "properties": { "kind": { "const": "energy" } } },
+      "then": {
+        "properties": {
+          "inputs": { "type": "array", "maxItems": 1 },
+          "output": { "$ref": "#/$defs/energyOutput" },
+          "params": { "$ref": "#/$defs/energyParams" }
+        }
+      }
     }
   ],
   "$defs": {
@@ -157,6 +207,39 @@
       "minimum": 0,
       "maximum": 31536000
     },
+    "onDelayS": {
+      "description": "How long, in seconds, a result must have been true before it takes effect. Used instead of minDurationS. Without either, 0.",
+      "$ref": "#/$defs/minDurationS"
+    },
+    "offDelayS": {
+      "description": "How long, in seconds, a result must have been false before it takes effect. Used instead of minDurationS. Without either, 0.",
+      "$ref": "#/$defs/minDurationS"
+    },
+    "delaysOrMinDuration": {
+      "description": "minDurationS is only optional when there is a delay.",
+      "type": "object",
+      "if": { "anyOf": [{ "required": ["onDelayS"] }, { "required": ["offDelayS"] }] },
+      "else": { "required": ["minDurationS"] }
+    },
+    "stateKey": {
+      "description": "The key of the state to follow, when the input is a state.",
+      "$ref": "#/$defs/key"
+    },
+    "booleanValue": {
+      "description": "The value to follow, when the input is true or false.",
+      "type": "boolean"
+    },
+    "period": {
+      "description": "today: from midnight in the time zone of the boat. last24h and last7d: the last 24 hours and 7 days, with a precision of 5 minutes.",
+      "enum": ["today", "last24h", "last7d"]
+    },
+    "outputIntervalS": {
+      "description": "The least time, in seconds, between two changes that only come from time passing.",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 86400,
+      "default": 60
+    },
     "numberOutput": {
       "type": "object",
       "required": ["type", "unit"],
@@ -169,6 +252,37 @@
           "maxLength": 32
         }
       }
+    },
+    "maxGapS": {
+      "description": "How long, in seconds, a measurement is used when there is no newer one. After that the input is unknown.",
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 86400,
+      "default": 600
+    },
+    "delayMaxGapS": {
+      "description": "How old, in seconds, the last measurement of the inputs can be for a delay to be assumed to pass before the next one. Without it there is no limit.",
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 86400
+    },
+    "secondsOutput": {
+      "type": "object",
+      "required": ["type", "unit"],
+      "additionalProperties": false,
+      "properties": { "type": { "const": "number" }, "unit": { "const": "s" } }
+    },
+    "countOutput": {
+      "type": "object",
+      "required": ["type", "unit"],
+      "additionalProperties": false,
+      "properties": { "type": { "const": "number" }, "unit": { "const": "" } }
+    },
+    "energyOutput": {
+      "type": "object",
+      "required": ["type", "unit"],
+      "additionalProperties": false,
+      "properties": { "type": { "const": "number" }, "unit": { "const": "J" } }
     },
     "booleanOutput": {
       "type": "object",
@@ -222,12 +336,19 @@
           "type": "number",
           "minimum": 0
         },
-        "minDurationS": { "$ref": "#/$defs/minDurationS" }
+        "minDurationS": { "$ref": "#/$defs/minDurationS" },
+        "entryDelayS": {
+          "description": "For some of the states, by key: how long, in seconds, the state must last before it takes effect. Used instead of minDurationS for a change to that state.",
+          "type": "object",
+          "propertyNames": { "$ref": "#/$defs/key" },
+          "additionalProperties": { "$ref": "#/$defs/minDurationS" }
+        },
+        "maxGapS": { "$ref": "#/$defs/delayMaxGapS" }
       }
     },
     "logicParams": {
       "type": "object",
-      "required": ["combine", "conditions", "minDurationS"],
+      "required": ["combine", "conditions"],
       "additionalProperties": false,
       "properties": {
         "combine": {
@@ -240,8 +361,12 @@
           "maxItems": 50,
           "items": { "$ref": "#/$defs/condition" }
         },
-        "minDurationS": { "$ref": "#/$defs/minDurationS" }
-      }
+        "minDurationS": { "$ref": "#/$defs/minDurationS" },
+        "onDelayS": { "$ref": "#/$defs/onDelayS" },
+        "offDelayS": { "$ref": "#/$defs/offDelayS" },
+        "maxGapS": { "$ref": "#/$defs/delayMaxGapS" }
+      },
+      "$ref": "#/$defs/delaysOrMinDuration"
     },
     "condition": {
       "type": "object",
@@ -278,11 +403,51 @@
     },
     "booleanExpressionParams": {
       "type": "object",
-      "required": ["expression", "minDurationS"],
+      "required": ["expression"],
       "additionalProperties": false,
       "properties": {
         "expression": { "$ref": "#/$defs/expression" },
-        "minDurationS": { "$ref": "#/$defs/minDurationS" }
+        "minDurationS": { "$ref": "#/$defs/minDurationS" },
+        "onDelayS": { "$ref": "#/$defs/onDelayS" },
+        "offDelayS": { "$ref": "#/$defs/offDelayS" },
+        "maxGapS": { "$ref": "#/$defs/delayMaxGapS" }
+      },
+      "$ref": "#/$defs/delaysOrMinDuration"
+    },
+    "stateInPeriodParams": {
+      "description": "Has stateKey when the input is a state, and value when it is true or false.",
+      "type": "object",
+      "required": ["period"],
+      "additionalProperties": false,
+      "properties": {
+        "stateKey": { "$ref": "#/$defs/stateKey" },
+        "value": { "$ref": "#/$defs/booleanValue" },
+        "period": { "$ref": "#/$defs/period" },
+        "maxGapS": { "$ref": "#/$defs/maxGapS" },
+        "outputIntervalS": { "$ref": "#/$defs/outputIntervalS" }
+      },
+      "oneOf": [{ "required": ["stateKey"] }, { "required": ["value"] }]
+    },
+    "timeSinceParams": {
+      "description": "Has stateKey when the input is a state, and value when it is true or false.",
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "stateKey": { "$ref": "#/$defs/stateKey" },
+        "value": { "$ref": "#/$defs/booleanValue" },
+        "maxGapS": { "$ref": "#/$defs/maxGapS" },
+        "outputIntervalS": { "$ref": "#/$defs/outputIntervalS" }
+      },
+      "oneOf": [{ "required": ["stateKey"] }, { "required": ["value"] }]
+    },
+    "energyParams": {
+      "type": "object",
+      "required": ["period"],
+      "additionalProperties": false,
+      "properties": {
+        "period": { "$ref": "#/$defs/period" },
+        "maxGapS": { "$ref": "#/$defs/maxGapS" },
+        "outputIntervalS": { "$ref": "#/$defs/outputIntervalS" }
       }
     }
   }

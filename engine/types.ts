@@ -22,6 +22,10 @@ export interface StatesDefinition {
     /** SI units. */
     hysteresis: number;
     minDurationS: number;
+    /** By the key of a state. Used instead of minDurationS for a change to it. */
+    entryDelayS?: { [state: string]: number };
+    /** As for `Delays`. */
+    maxGapS?: number;
   };
 }
 
@@ -46,6 +50,21 @@ export type Condition = {
   | { op: 'is'; value: string | boolean }
 );
 
+/** At least one of them is given. */
+export interface Delays {
+  /** Used in the directions that have no delay of their own. */
+  minDurationS?: number;
+  /** Delay to true. */
+  onDelayS?: number;
+  /** Delay to false. */
+  offDelayS?: number;
+  /**
+   * How old the last measurement can be for a delay to be assumed to pass. No limit
+   * when it is not given.
+   */
+  maxGapS?: number;
+}
+
 export interface LogicDefinition {
   id: string;
   name: string;
@@ -55,8 +74,7 @@ export interface LogicDefinition {
   params: {
     combine: 'all' | 'any';
     conditions: Condition[];
-    minDurationS: number;
-  };
+  } & Delays;
 }
 
 interface ArithmeticDefinition<K extends string> {
@@ -80,11 +98,57 @@ export type ExpressionDefinition = {
   inputs: Input[];
 } & (
   | { output: NumberOutput; params: { expression: string } }
-  | { output: BooleanOutput; params: { expression: string; minDurationS: number } }
+  | { output: BooleanOutput; params: { expression: string } & Delays }
 );
 
+/** `today` starts at midnight in the time zone of the engine. */
+export type Period = 'today' | 'last24h' | 'last7d';
+
+interface TimedDefinition<K extends string, Unit extends string, Params> {
+  id: string;
+  name: string;
+  kind: K;
+  /** One input. */
+  inputs: Input[];
+  output: { type: 'number'; unit: Unit };
+  params: Params & {
+    /** The least time between changes that only come from time passing. 60 by default. */
+    outputIntervalS?: number;
+    /** How long a measurement is used when there is no newer one. 600 by default. */
+    maxGapS?: number;
+  };
+}
+
+/** The state to follow: a key when the input is a state, and otherwise true or false. */
+type FollowedState =
+  { stateKey: string; value?: undefined } | { stateKey?: undefined; value: boolean };
+
+/** Seconds in a state. */
+export type DurationDefinition = TimedDefinition<
+  'duration',
+  's',
+  FollowedState & { period: Period }
+>;
+
+/** Seconds since the input was last in a state. */
+export type TimeSinceDefinition = TimedDefinition<'time_since', 's', FollowedState>;
+
+/** How many times a state was entered. */
+export type CountDefinition = TimedDefinition<'count', '', FollowedState & { period: Period }>;
+
+/** Joules from a power in watts. */
+export type EnergyDefinition = TimedDefinition<'energy', 'J', { period: Period }>;
+
 export type ComputedDefinition =
-  StatesDefinition | LogicDefinition | SumDefinition | DifferenceDefinition | ExpressionDefinition;
+  | StatesDefinition
+  | LogicDefinition
+  | SumDefinition
+  | DifferenceDefinition
+  | ExpressionDefinition
+  | DurationDefinition
+  | TimeSinceDefinition
+  | CountDefinition
+  | EnergyDefinition;
 
 export interface Measurement {
   path: string;
@@ -108,14 +172,32 @@ export interface ConditionResult {
   value: Value;
 }
 
+/** For the kinds that depend on time. */
+export interface UnknownTime {
+  /**
+   * How much of the period the input was unknown, in seconds. For "time_since", of
+   * the time since the input was last in the state.
+   */
+  unknownS: number;
+}
+
+/** A list for the kind "logic". */
+export type Explanation = ConditionResult[] | UnknownTime;
+
 export interface Change {
   id: string;
   value: Value;
   /** When the value changed, in UTC. */
   ts: string;
+  /** The value before. The same as `value` when an assumed change is confirmed or taken back. */
   previous: Value;
-  /** Why the value changed. Only for the kind "logic". */
-  explanation?: ConditionResult[];
+  /**
+   * The change is assumed from the last measurements. It is followed by another one
+   * with the same `ts` when there are newer ones, or if it turns out to be different.
+   */
+  projected?: true;
+  /** Why the value changed. Only for "logic" and the kinds that depend on time. */
+  explanation?: Explanation;
 }
 
 export interface CurrentValue {
@@ -123,8 +205,13 @@ export interface CurrentValue {
   value: Value;
   /** When the value last changed, in UTC. null until the first change. */
   ts: string | null;
-  /** What the latest inputs give. Only for the kind "logic". */
-  explanation?: ConditionResult[];
+  /** The value is assumed from the last measurements. */
+  projected?: true;
+  /**
+   * For "logic", what the latest inputs give. For the kinds that depend on time, what
+   * belongs to the value, once there has been a measurement.
+   */
+  explanation?: Explanation;
 }
 
 export type ErrorCode =
@@ -171,15 +258,32 @@ export interface SavedComputed {
   inputs: { [key: string]: { value: Value; ts: number } };
   /** Belongs to the kind, for example a pending change. */
   memory: Json;
+  /** The assumed changes that were given and can still be corrected, in order. */
+  projected?: [ts: number, value: Value][];
+}
+
+export interface Horizon {
+  /** For the values that depend on time. */
+  timed: number;
+  /** For delays: the latest `now` with an empty list. null when there was none. */
+  delays: number | null;
 }
 
 /** Plain JSON. Treat it as opaque: store it and pass it back to createEngine. */
 export interface EngineState {
   version: 1;
+  /** The time that values are assumed until. */
+  horizon?: Horizon;
   computed: { [id: string]: SavedComputed };
 }
 
+export interface EngineOptions {
+  /** IANA name of the time zone of the boat, for example "Europe/Oslo". "UTC" by default. */
+  timeZone?: string;
+}
+
 export interface Engine {
+  /** An empty list gives what can be assumed until `now`. */
   update(measurements: readonly Measurement[], now: string): Change[];
   current(): CurrentValue[];
   getState(): EngineState;

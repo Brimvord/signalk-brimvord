@@ -107,15 +107,17 @@ test('minimum duration starts again when another state is wanted', () => {
   ]);
 });
 
-test('minimum duration is counted in measurements, not in calls or the time now', () => {
+test('a minimum duration without new measurements is only assumed to pass', () => {
   const engine = createEngine([kabola()]);
   play(engine, [
     [0, 0],
     [10, 50],
   ]);
-  // The measurements are an hour old: the next one can still be the end of the peak.
-  assert.deepEqual(engine.update([], at(3600)), []);
-  assert.deepEqual(engine.update([measure(20, 0)], at(3600)), []);
+  // Without a new measurement it is only assumed that the value lasted: the next one
+  // can still be the end of the peak.
+  const assumed = { id: uuid(1), ts: at(40), previous: 'off', projected: true };
+  assert.deepEqual(engine.update([], at(3600)), [{ ...assumed, value: 'circulation' }]);
+  assert.deepEqual(engine.update([measure(20, 0)], at(3600)), [{ ...assumed, value: 'off' }]);
   assert.deepEqual(engine.current(), [{ id: uuid(1), value: 'off', ts: at(0) }]);
 });
 

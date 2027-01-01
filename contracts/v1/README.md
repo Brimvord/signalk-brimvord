@@ -61,7 +61,8 @@ Returns the selected signals, intervals and whether a live preview is active.
 
 `computed.definition.schema.json` defines a value that is calculated from other values, for example states from a power, or a sum. No endpoint uses it yet. The rules are in the [README of the engine](../../engine/README.md), which also checks what JSON Schema cannot express.
 
-- `kind` decides what `inputs`, `output` and `params` contain. The kinds are `states`, `logic`, `sum`, `difference` and `expression`.
+- `kind` decides what `inputs`, `output` and `params` contain. The kinds are `states`, `logic`, `sum`, `difference`, `expression`, `duration`, `time_since`, `count` and `energy`.
+- `params` can get new optional fields. An engine that does not know a field must reject the definition too.
 - New kinds are compatible changes. An engine that does not know a kind must reject the definition, and never guess.
 
 ## Authentication

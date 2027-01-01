@@ -340,7 +340,7 @@ test('at most 32 levels', () => {
 });
 
 test('minimum duration for true and false', () => {
-  const engine = createEngine([booleanExpression(1, { x: X }, 'x > 5', 30)]);
+  const engine = createEngine([booleanExpression(1, { x: X }, 'x > 5', { minDurationS: 30 })]);
   const send = (seconds, x) =>
     engine
       .update([measure(seconds, x, X)], at(seconds))
