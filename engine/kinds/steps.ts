@@ -44,12 +44,6 @@ function hold(
   return { changes, memory: pending };
 }
 
-const DEFAULT_MAX_GAP_S = 600;
-
-/** How long a measurement is used when there is no newer one. */
-export const maxGapMs = ({ maxGapS = DEFAULT_MAX_GAP_S }: { maxGapS?: number }): number =>
-  Math.round(maxGapS * 1000);
-
 type HeldDefinition = AnyDefinition & { params: { maxGapS?: number } };
 
 /** `step` and `complete` for a kind where a new value must last before it takes effect. */
@@ -65,8 +59,10 @@ export const held = <D extends HeldDefinition>(
     if (pending) {
       const due = pending.since + Math.round(delayOf(definition)(pending.state) * 1000);
       if (due <= ts) {
-        // Inputs that are too old are unknown, and must not decide the result.
-        const inputs = inputsAt(due, maxGapMs(definition.params));
+        // Inputs that are too old are unknown, and must not decide the result. Without
+        // maxGapS they never are.
+        const { maxGapS = Infinity } = definition.params;
+        const inputs = inputsAt(due, maxGapS * 1000);
         if (decide(definition, value, inputs) === pending.state) {
           return { changes: [{ value: pending.state, ts: due }], memory: null };
         }

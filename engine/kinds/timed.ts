@@ -16,10 +16,10 @@ import type {
   Value,
 } from '../types.ts';
 import type { AnyDefinition, Issue, Kind, Step } from './kind.ts';
-import { maxGapMs } from './steps.ts';
 import { advance, createWindow, total, type Window } from './window.ts';
 
 const DEFAULT_OUTPUT_INTERVAL_S = 60;
+const DEFAULT_MAX_GAP_S = 600;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
@@ -32,6 +32,10 @@ const INTERVAL_PER_AGE = 1 / 50;
 type TimedDefinition = AnyDefinition & {
   params: { period?: Period; outputIntervalS?: number; maxGapS?: number };
 };
+
+/** How long a measurement is used when there is no newer one. */
+const maxGapMs = ({ maxGapS = DEFAULT_MAX_GAP_S }: TimedDefinition['params']) =>
+  Math.round(maxGapS * 1000);
 
 interface Reading {
   value: number | null;

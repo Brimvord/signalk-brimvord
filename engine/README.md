@@ -318,8 +318,8 @@ That includes the time before the first measurement, so a new `last7d` starts wi
 
 Call `engine.update([], now)` regularly, for example every minute, also when nothing has been received. It gives what can be assumed until `now`, from the last measurements:
 
-- The values that depend on time are calculated as if the inputs have been the same, for at most `maxGapS`.
-- A minimum duration or a delay passes, when the inputs that decide the result were measured less than `maxGapS` before the change was due. `states`, `logic` and an `expression` that is true or false have `maxGapS` for this, 600 seconds if not given. It makes no difference how often there are empty updates, or if the inputs become too old later.
+- The values that depend on time are calculated as if the inputs have been the same, for at most `maxGapS` (600 seconds if not given).
+- A minimum duration or a delay passes, whatever the age of the last measurement. With `maxGapS` in `states`, `logic` or an `expression` that is true or false, it passes only when the inputs that decide the result were measured less than that before the change was due. It then makes no difference how often there are empty updates, or if the inputs become too old later.
 - What uses these values is calculated from them.
 
 An update with measurements moves the values that depend on time to the time of the latest measurement, of any signal. It does not make delays pass for other inputs.

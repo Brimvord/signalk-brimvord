@@ -24,6 +24,7 @@ export interface StatesDefinition {
     minDurationS: number;
     /** By the key of a state. Used instead of minDurationS for a change to it. */
     entryDelayS?: { [state: string]: number };
+    /** As for `Delays`. */
     maxGapS?: number;
   };
 }
@@ -57,6 +58,10 @@ export interface Delays {
   onDelayS?: number;
   /** Delay to false. */
   offDelayS?: number;
+  /**
+   * How old the last measurement can be for a delay to be assumed to pass. No limit
+   * when it is not given.
+   */
   maxGapS?: number;
 }
 

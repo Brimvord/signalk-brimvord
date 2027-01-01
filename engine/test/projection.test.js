@@ -45,7 +45,7 @@ function playUntil(last, params) {
   return engine;
 }
 
-test('a delay passes in an empty update when the input was measured recently', () => {
+test('a delay passes in an empty update', () => {
   const engine = playUntil(2100);
   assert.deepEqual(engine.update([], at(2399)), []);
   assert.deepEqual(engine.update([], at(2405)), [
@@ -70,21 +70,25 @@ test('a delay passes in an empty update when the input was measured recently', (
   assert.equal(engine.getState().computed[uuid(2)].projected, undefined);
 });
 
-test('a delay does not pass when the last measurement is older than maxGapS', () => {
-  const engine = playUntil(1740);
+test('with maxGapS a delay passes only when the last measurement is newer', () => {
+  const engine = playUntil(1740, { maxGapS: 600 });
   assert.deepEqual(engine.update([], at(2400)), []);
   assert.deepEqual(engine.update([], at(9000)), []);
   assert.deepEqual(current(engine), [false, at(0), undefined]);
 
-  assert.deepEqual(only(playUntil(1740, { maxGapS: 700 }).update([], at(2400))), [
-    [2400, true, true],
-  ]);
-  assert.deepEqual(playUntil(2100, { maxGapS: 200 }).update([], at(2400)), []);
+  const passed = [[2400, true, true]];
+  assert.deepEqual(only(playUntil(1740, { maxGapS: 700 }).update([], at(2400))), passed);
+  // It does not depend on how often there are empty updates: the input was known when
+  // the delay passed, although it no longer is.
+  assert.deepEqual(only(playUntil(2100, { maxGapS: 600 }).update([], at(4000))), passed);
 });
 
-test('whether a delay passes does not depend on how often there are empty updates', () => {
-  // The input was known when the delay passed, although it no longer is.
-  assert.deepEqual(only(playUntil(2100).update([], at(4000))), [[2400, true, true]]);
+test('without maxGapS a delay passes whatever the age of the last measurement', () => {
+  assert.deepEqual(only(playUntil(600).update([], at(2400))), [[2400, true, true]]);
+  // Also when that is longer than any maxGapS.
+  const engine = createEngine([heater, stopped({ onDelayS: 10 * 86400 })]);
+  engine.update([measure(0, BURNER), measure(600, IDLE)], at(600));
+  assert.deepEqual(only(engine.update([], at(20 * 86400))), [[600 + 10 * 86400, true, true]]);
 });
 
 test('delayed measurements take an assumed change back, at the same time', () => {
@@ -146,7 +150,11 @@ function store(stored, changes) {
 
 test('after an outage all that was stored is the same as without one', () => {
   const params = { period: 'last24h' };
-  const delays = [heater, stopped({ onDelayS: 400 }), stopped({ onDelayS: 300, offDelayS: 90 })];
+  const delays = [
+    heater,
+    stopped({ onDelayS: 400 }),
+    stopped({ onDelayS: 300, offDelayS: 90, maxGapS: 200 }),
+  ];
   delays[2].id = uuid(3);
   const timed = [
     duration(4, KABOLA, { stateKey: 'burner', ...params }),

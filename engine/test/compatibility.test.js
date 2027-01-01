@@ -85,3 +85,27 @@ test('the same delay both ways gives the same as a minimum duration', () => {
     playRandom(createEngine(definitions(30)), 5),
   );
 });
+
+test('empty updates do not change what definitions with minDurationS give in the end', () => {
+  for (const minDurationS of [0, 30, 90.5]) {
+    const plain = createEngine(definitions(minDurationS));
+    const before = playRandom(plain, 6);
+    const engine = createEngine(definitions(minDurationS));
+    let assumed = 0;
+    const withEmpty = {
+      update(batch, now) {
+        const changes = engine.update(batch, now);
+        const empty = engine.update([], new Date(Date.parse(now) + 20000).toISOString());
+        assert.ok(empty.every(({ projected }) => projected));
+        assumed += empty.length;
+        return changes;
+      },
+    };
+    // What confirms or takes back an assumed change says nothing new.
+    const real = playRandom(withEmpty, 6).filter(
+      ({ projected, value, previous }) => !projected && value !== previous,
+    );
+    assert.deepEqual(real, before);
+    assert.equal(assumed > 0, minDurationS > 0);
+  }
+});

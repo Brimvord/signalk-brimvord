@@ -254,11 +254,17 @@
       }
     },
     "maxGapS": {
-      "description": "How long, in seconds, a measurement is used when there is no newer one. After that the input is unknown. For a delay, it only decides what can be assumed before the next measurement.",
+      "description": "How long, in seconds, a measurement is used when there is no newer one. After that the input is unknown.",
       "type": "number",
       "exclusiveMinimum": 0,
       "maximum": 86400,
       "default": 600
+    },
+    "delayMaxGapS": {
+      "description": "How old, in seconds, the last measurement of the inputs can be for a delay to be assumed to pass before the next one. Without it there is no limit.",
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 86400
     },
     "secondsOutput": {
       "type": "object",
@@ -337,7 +343,7 @@
           "propertyNames": { "$ref": "#/$defs/key" },
           "additionalProperties": { "$ref": "#/$defs/minDurationS" }
         },
-        "maxGapS": { "$ref": "#/$defs/maxGapS" }
+        "maxGapS": { "$ref": "#/$defs/delayMaxGapS" }
       }
     },
     "logicParams": {
@@ -358,7 +364,7 @@
         "minDurationS": { "$ref": "#/$defs/minDurationS" },
         "onDelayS": { "$ref": "#/$defs/onDelayS" },
         "offDelayS": { "$ref": "#/$defs/offDelayS" },
-        "maxGapS": { "$ref": "#/$defs/maxGapS" }
+        "maxGapS": { "$ref": "#/$defs/delayMaxGapS" }
       },
       "$ref": "#/$defs/delaysOrMinDuration"
     },
@@ -404,7 +410,7 @@
         "minDurationS": { "$ref": "#/$defs/minDurationS" },
         "onDelayS": { "$ref": "#/$defs/onDelayS" },
         "offDelayS": { "$ref": "#/$defs/offDelayS" },
-        "maxGapS": { "$ref": "#/$defs/maxGapS" }
+        "maxGapS": { "$ref": "#/$defs/delayMaxGapS" }
       },
       "$ref": "#/$defs/delaysOrMinDuration"
     },
